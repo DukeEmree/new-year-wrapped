@@ -10,7 +10,7 @@ export default function App() {
   const [state, setState] = useState<State>({ kind: "loading" });
 
   useEffect(() => {
-    Promise.all([loadStats("/stats.json"), fontsReady])
+    Promise.all([loadStats(`${import.meta.env.BASE_URL}stats.json`), fontsReady])
       .then(([stats]) => setState({ kind: "ready", stats }))
       .catch((e: unknown) => setState({ kind: "error", message: e instanceof Error ? e.message : String(e) }));
   }, []);

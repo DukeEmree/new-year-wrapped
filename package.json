@@ -2,7 +2,7 @@
   "name": "wrapped",
   "private": true,
   "version": "1.0.0",
-  "description": "Privacy-first personal year-in-review slides and beat-synced films built with Python, React, and Remotion",
+  "description": "Spotify Wrapped for the rest of your apps — local, privacy-first year-in-review slides & beat-synced films",
   "scripts": {
     "setup": "cd pipeline && uv sync && cd ../web && bun install",
     "check": "cd pipeline && uv run python build_stats.py --check",

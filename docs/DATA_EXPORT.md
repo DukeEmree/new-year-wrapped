@@ -36,6 +36,8 @@ Run `bun run check` (or `bun run check:json`) at any time to verify what the pip
 
 ## 1. WhatsApp
 
+![WhatsApp export steps](assets/export-whatsapp.png)
+
 Supports **Android and iOS**, **English and Turkish**, and both **12-hour (AM/PM) and 24-hour** timestamps.
 
 ### Export chats
@@ -58,6 +60,8 @@ Copy these folders from `Android/media/com.whatsapp/WhatsApp/Media/` into `data/
 ---
 
 ## 2. Instagram
+
+![Instagram export steps](assets/export-instagram.png)
 
 Supports **both JSON and HTML** exports in **English or Turkish** (auto-detected). **JSON is recommended** because it is faster and cleaner.
 
@@ -83,6 +87,8 @@ Supports **both JSON and HTML** exports in **English or Turkish** (auto-detected
 
 ## 3. Reddit
 
+![Reddit export steps](assets/export-reddit.png)
+
 ### How to export
 1. Visit `https://www.reddit.com/settings/data-request`.
 2. Request your data (GDPR / general data request) for **Full date range** or your target year.
@@ -95,6 +101,8 @@ Supports **both JSON and HTML** exports in **English or Turkish** (auto-detected
 ---
 
 ## 4. Google Takeout (YouTube, Search, Play Store, Photos)
+
+![YouTube and Google Takeout export steps](assets/export-google.png)
 
 Supports **both JSON and HTML** Takeout exports in **English or Turkish** (auto-detected).
 
@@ -122,6 +130,8 @@ unzip "takeout-photos-*.zip" "*.json" -d data/google/photos/
 
 ## 5. Steam
 
+![Steam export steps](assets/export-steam.png)
+
 Supports **English and Turkish** purchase history text and auto-detects **USD, EUR, GBP, and TRY**.
 
 ### How to export
@@ -136,6 +146,8 @@ Supports **English and Turkish** purchase history text and auto-detects **USD, E
 ---
 
 ## 6. GitHub
+
+![GitHub export steps](assets/export-github.png)
 
 ### How to export
 1. Open **GitHub Settings** -> **Account** -> **Export account data** -> **Start export**.
