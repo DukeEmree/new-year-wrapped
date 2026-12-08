@@ -1,28 +1,23 @@
 # Wrapped
 
-Turn your own personal data exports from **WhatsApp, Instagram, Reddit, Google / YouTube / Photos, Steam, and GitHub** into a Spotify-Wrapped-style interactive Story Player, standalone 1080x1920 PNG/MP4 slides, and beat-synced vertical films.
+Spotify Wrapped for the rest of your apps.
 
-**100% local & privacy-first.** Your raw exports never leave your machine, and message text, search queries, locations, payment digits, and private repo names are never written to `stats.json` or rendered on slides.
+Drop in your local exports from WhatsApp, Instagram, Reddit, YouTube, Google, Steam, or GitHub. Pick a visual theme. Get interactive story slides, PNGs, MP4s, and a beat-synced video.
 
-## Highlights
+Everything runs on your own machine. Nothing is uploaded.
 
-- **Three visual worlds, one content layer:** Switch between **Notifications** (lock-screen aurora + frosted glass cards), **Wrapped** (bold posters + grainy gradients), and **Passport** (security paper + rubber ink stamps + page turns) in the Player or export all three.
-- **Six optional platforms:** Include any subset of WhatsApp (Android & iOS), Instagram (JSON & HTML), Reddit (GDPR CSV), Google Takeout (YouTube, Search, Play Store JSON/HTML + Photos metadata JSON), Steam (USD/EUR/GBP/TRY), and GitHub. Missing platforms are skipped automatically.
-- **Built for AI coding agents:** Includes `AGENTS.md`, `CLAUDE.md`, `docs/DATA_EXPORT.md`, and privacy-safe CLI diagnostics (`bun run check:json`) so you can hand this repo to your favorite AI assistant and let it build your Wrapped with you.
-- **Beat-synced films & teaser:** Render a full vertical film (`normal` or `fast` cut) with custom transitions and an optional lock-screen tap-to-open teaser.
+<p align="center">
+  <img src="docs/assets/preview-notifications.gif" width="240" alt="Notifications theme preview" />
+  <img src="docs/assets/preview-wrapped.gif" width="240" alt="Wrapped theme preview" />
+  <img src="docs/assets/preview-passport.gif" width="240" alt="Passport theme preview" />
+</p>
+<p align="center">
+  <sub>Three themes from the same data: <b>Notifications</b>, <b>Wrapped</b>, and <b>Passport</b>.</sub>
+</p>
 
----
+## Try the demo
 
-## Requirements
-
-- **Node.js 22+** (for Remotion rendering)
-- **Bun** (package manager, web dev server, and `bun test`)
-- **uv** (Python 3.12+ environment manager)
-- **ffmpeg** and **ffprobe** (video verification, audio prep, and WhatsApp media probing)
-
----
-
-## Quick Start (Try with Demo Data in 10 Seconds)
+Want to click around before exporting anything? This generates fake demo numbers and opens the local Story Player:
 
 ```bash
 bun run setup
@@ -30,81 +25,98 @@ bun run demo
 bun run dev
 ```
 
-Open the local URL printed by Vite to explore all slides across **Notifications**, **Wrapped**, and **Passport** using synthetic demo data.
+You need **Node 22+**, **Bun**, **uv** (Python 3.12+), and **ffmpeg** / **ffprobe**.
 
----
+## Let your AI set it up
 
-## Build Yours with an AI Coding Agent
+You do not have to configure this by hand. Open the repo in **Claude Code, Codex, Cursor, Antigravity, or Gemini CLI** and paste:
 
-Clone this repo, open it in **Claude Code, Codex, Cursor, Antigravity, or Gemini CLI**, and paste:
+> Read `AGENTS.md` and help me build my personal Wrapped. Run `bun run check:json`, ask which platforms I use, guide me through `docs/DATA_EXPORT.md`, set up `config.yaml`, and generate my slides and film.
 
-> Read `AGENTS.md` and help me build my personal Wrapped for this year. Start by running `bun run check:json`, ask me which platforms I want to include, walk me through exporting each one from `docs/DATA_EXPORT.md`, help me configure `config.yaml`, and generate my slides and film.
+Your agent can also rewrite the slide copy in another language, change the tone, sync your own song, or add new platforms.
 
-Your agent will follow the strict privacy rules in `AGENTS.md` and guide you step by step — and can also customize the language, tone, music BPM, or add new platforms/slides for you.
+## Sample slides
 
----
+All previews below use synthetic demo data.
 
-## Manual Workflow
+<p align="center">
+  <img src="docs/assets/slide-wa-people.png" width="185" alt="WhatsApp top contacts slide" />
+  <img src="docs/assets/slide-yt-music.png" width="185" alt="YouTube Music slide" />
+  <img src="docs/assets/slide-gh-code.png" width="185" alt="GitHub code activity slide" />
+  <img src="docs/assets/slide-coda-summary.png" width="185" alt="Year passport summary slide" />
+</p>
 
-1. **Install dependencies:**
+### Lock-screen teaser
+
+You can also prepend a short tap-to-open lock-screen intro to the film (`--teaser`):
+
+<p align="center">
+  <img src="docs/assets/preview-teaser.gif" width="220" alt="Lock-screen teaser animation" />
+</p>
+
+## Supported platforms
+
+Every platform is optional. Missing platforms are skipped automatically.
+
+- **WhatsApp** (Android & iOS chat zips, optional sticker/voice/GIF folders)
+- **Instagram** (JSON or HTML export)
+- **Reddit** (GDPR CSV export)
+- **YouTube & Google** (Takeout JSON or HTML, plus optional Google Photos JSON sidecars)
+- **Steam** (pasted purchase history text; USD, EUR, GBP, TRY)
+- **GitHub** (account data export archive)
+
+## Privacy
+
+- Your raw exports stay in `data/` and never leave your computer.
+- `data/`, `out/`, `config.yaml`, `stats.json`, and music files are all gitignored.
+- Message text, comments, search queries, photo GPS data, card digits, and private repo names are never saved.
+- People become initials (`A.`), groups become `Group 1`, and subreddits become `Community 1` by default.
+
+## Manual setup
+
+1. Install dependencies and create your config:
    ```bash
    bun run setup
    cp config.yaml.example config.yaml
    ```
-2. **Export your data** following [docs/DATA_EXPORT.md](docs/DATA_EXPORT.md) and place files under `data/`.
-3. **Verify detected exports:**
+2. Export the platforms you want using [docs/DATA_EXPORT.md](docs/DATA_EXPORT.md) and place them in `data/`.
+3. Check what was detected:
    ```bash
    bun run check
    ```
-4. **Configure `config.yaml`:** set `year`, `timezone`, `language`, and your `me` names/usernames (run `cd pipeline && uv run python build_stats.py --show-candidates` if you need to see candidate sender names).
-5. **Generate `web/public/stats.json`:**
+4. Fill in `year`, `timezone`, and `me` in `config.yaml`.
+5. Build stats and open the player:
    ```bash
    bun run stats
-   ```
-6. **Preview in the Story Player:**
-   ```bash
    bun run dev
    ```
-7. **Export slides and films:**
+6. Export slides or render the film:
    ```bash
-   bun run export                                               # PNG + silent MP4 slides -> out/<world>/
-   bun run film                                                 # full film -> out/<world>/film.mp4
-   bun run film:fast                                            # fast-cut film -> out/<world>/film-fast.mp4
-   cd web && node scripts/film.mjs ../out notifications --teaser --draft  # quick draft with teaser intro
+   bun run export
+   bun run film
+   bun run film:fast
    ```
 
-> **Note:** On machines without GPU WebGL acceleration, prefix render commands with `WRAPPED_GL=swangle`.
+No GPU? Prefix render commands with `WRAPPED_GL=swangle`.
 
----
+## Commands
 
-## Commands Reference
-
-Run from the repository root:
-
-- `bun run setup` — install Python (`uv sync`) and web (`bun install`) dependencies
-- `bun run check` — inspect tools, `config.yaml`, and `data/` readiness
-- `bun run check:json` — machine-readable preflight check for AI agents
-- `bun run demo` — generate synthetic `web/public/stats.json` and placeholder stickers
+- `bun run setup` — install Python and web dependencies
+- `bun run check` — check tools, config, and `data/` folders (`check:json` for AI agents)
+- `bun run demo` — generate synthetic demo data
 - `bun run stats` — build `web/public/stats.json` from `data/`
-- `bun run prep-music -- --input <file> --start <sec> --bpm <bpm>` — trim and convert background music to WAV
-- `bun run dev` — launch local Story Player
-- `bun run studio` — open Remotion Studio
-- `bun run test` — run Python pytest and Bun tests
-- `bun run lint` — run oxlint
-- `bun run build` — TypeScript check and production Vite build
-- `bun run export` — render all available slides as PNG + MP4
-- `bun run film` — render full beat-synced film
-- `bun run film:fast` — render fast-cut film
-- `bun run stills` — render final-frame PNGs for visual review
+- `bun run dev` — open the interactive Story Player
+- `bun run export` — export all slides as 1080x1920 PNG and silent MP4
+- `bun run film` — render the full vertical film (`film:fast` for fast cuts)
+- `bun run prep-music -- --input song.mp3 --start 0 --bpm 120` — prep a WAV track for the film
+- `bun run test` — run Python and web tests
 
----
+## More docs
 
-## Documentation
-
-- [docs/DATA_EXPORT.md](docs/DATA_EXPORT.md) — step-by-step export instructions and privacy boundaries for all 6 platforms
-- [AGENTS.md](AGENTS.md) — AI agent onboarding workflow, architecture rules, and customization guide
-- [DESIGN.md](DESIGN.md) — visual design system for Notifications, Wrapped, and Passport worlds
-- [pipeline/SCHEMA.md](pipeline/SCHEMA.md) — `stats.json` contract
+- [docs/DATA_EXPORT.md](docs/DATA_EXPORT.md) — how to export data from each platform
+- [AGENTS.md](AGENTS.md) — agent workflow, architecture rules, and adding new platforms
+- [DESIGN.md](DESIGN.md) — visual design system for all three themes
+- [pipeline/SCHEMA.md](pipeline/SCHEMA.md) — `stats.json` schema
 
 ## License
 
