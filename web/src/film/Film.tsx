@@ -81,11 +81,11 @@ export const Film: FC<FilmProps> = ({ stats, world, ids, music, section, profile
 
   const o = stats.overall;
   const credits: [string, string][] = [
-    ["Starring", o.platforms.map((p) => PlatformLabel[p.name]).join(", ")],
+    ...(o.platforms.length ? [["Starring", o.platforms.map((p) => PlatformLabel[p.name]).join(", ")] as [string, string]] : []),
     ...(o.top_people[0] ? [["Person of the year", o.top_people[0].name] as [string, string]] : []),
     ...(stats.youtube?.music.top_artists[0] ? [["Artist of the year", stats.youtube.music.top_artists[0].name] as [string, string]] : []),
-    ["Messages", formatNumber(o.totals.messages)],
-    ["Likes & comments", formatNumber(o.totals.interactions)],
+    ...(o.totals.messages > 0 ? [["Messages", formatNumber(o.totals.messages)] as [string, string]] : []),
+    ...(o.totals.interactions > 0 ? [["Likes & comments", formatNumber(o.totals.interactions)] as [string, string]] : []),
   ];
 
   const { order, scenes, cuts, landings } = timeline(ids, P, !section, !section && intro);

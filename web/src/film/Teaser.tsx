@@ -142,7 +142,9 @@ export type TeaserProps = { stats: Stats | null; world: World };
 
 export const Teaser: FC<TeaserProps> = ({ stats, world }) => {
   if (!stats) return null;
-  return <Opening stats={stats} world={world} first={playableSlides(stats)[0].id} />;
+  const first = playableSlides(stats).find((s) => s.shows(world));
+  if (!first) return null;
+  return <Opening stats={stats} world={world} first={first.id} />;
 };
 
 export type TeaserFilmProps = FilmProps;

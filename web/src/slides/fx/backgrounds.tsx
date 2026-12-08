@@ -1,4 +1,4 @@
-/** Dünyaların hareketli zeminleri: Grainient (wrapped) ve Aurora (bildirim), kareye bağlı. */
+/** Frame-driven animated backgrounds: Grainient (wrapped) and Aurora (notifications). */
 import type { FC } from "react";
 import { Shader } from "./Shader";
 import { AURORA, GRAINIENT } from "./shaders";
@@ -23,7 +23,7 @@ const oklch = (hex: string) => {
   return [L, Math.hypot(a, b), Math.atan2(b, a)];
 };
 
-/** Grenli akan degrade; `colors` rampanın sırası (2-8 renk), `seed` slayttan slayta farklı akış */
+/** Grainy flowing gradient; `colors` defines the ramp (2-8 stops), `seed` varies flow per slide */
 export const Grainient: FC<{ colors: string[]; seed?: number; speed?: number; angle?: number }> = ({ colors, seed = 0, speed = 0.55, angle = 1.1 }) => {
   const ramp = colors.slice(0, 8).flatMap(oklab);
   return (
@@ -46,14 +46,14 @@ export const Grainient: FC<{ colors: string[]; seed?: number; speed?: number; an
   );
 };
 
-/** Üstten sarkan kutup ışığı; saydam, altındaki zemine karışır */
+/** Top-hanging aurora curtain; translucent over the base wallpaper */
 export const Aurora: FC<{ colors: string[]; height?: number; brightness?: number; seed?: number }> = ({
   colors,
   height = 0.3,
   brightness = 0.75,
   seed = 0,
 }) => {
-  // Ton açısı ardışık duraklar arasında kısa yoldan gitsin: ±π sınırında kırmızıdan dolaşmasın
+  // Keep hue angles on the shortest arc between consecutive stops
   const lch = colors.slice(0, 4).map(oklch);
   for (let i = 1; i < lch.length; i++) {
     while (lch[i][2] - lch[i - 1][2] > Math.PI) lch[i][2] -= 2 * Math.PI;

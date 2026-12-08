@@ -46,7 +46,7 @@ MONTHS = {
     "Oca": 1, "Şub": 2, "Nis": 4, "Haz": 6, "Tem": 7, "Ağu": 8, "Eyl": 9, "Eki": 10, "Kas": 11, "Ara": 12,
 }
 TS_RE = re.compile(r"^(\w{3}) (\d{1,2}), (\d{4}) (\d{1,2}):(\d{2}) (am|pm)$", re.I)
-_MOJIBAKE = re.compile("[ÃÄÅÐÑ][\x80-\xbf]")
+_MOJIBAKE = re.compile(r"[\xc2-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}|[\xf0-\xf4][\x80-\xbf]{3}")
 
 
 def parse_ts(text: str, tz: ZoneInfo) -> datetime | None:

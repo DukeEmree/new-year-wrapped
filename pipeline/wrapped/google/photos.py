@@ -62,6 +62,9 @@ def build_photos(photos_dir: Path, year: int, tz: ZoneInfo, warnings: list[str])
         except (json.JSONDecodeError, OSError):
             skipped += 1
             continue
+        if not isinstance(meta, dict):
+            skipped += 1
+            continue
         taken = (meta.get("photoTakenTime") or meta.get("creationTime") or {}).get("timestamp")
         if not taken or "title" not in meta:
             skipped += 1  # non-item files such as album metadata.json

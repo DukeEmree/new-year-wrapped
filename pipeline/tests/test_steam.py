@@ -115,3 +115,27 @@ $9.00 USD\t\t
     s = build_steam(tmp_path, 2026, [])
     assert (s["orders"], s["items"], s["refunds"]) == (1, 1, 0)
     assert s["spent"] == 3.0 and s["saved"] == 1.0
+
+
+def test_next_year_refund_subtracts_from_purchase_month(tmp_path):
+    """A Jan 2027 refund for a Dec 2026 purchase must subtract from Dec 2026, not Jan 2026."""
+    text = """5 Jan 2027\t
+Winter Game
+Refund
+Visa **41
+$10.00 USD\t\t
+20 Dec 2026\t
+Winter Game
+Purchase
+Visa **41
+$10.00 USD\t\t
+10 Jan 2026\t
+Other Game
+Purchase
+Visa **41
+$5.00 USD\t\t
+"""
+    (tmp_path / "b.txt").write_text(text, encoding="utf-8")
+    s = build_steam(tmp_path, 2026, [])
+    assert s["months"][0] == 5.0 and s["months"][11] == 0.0
+    assert s["spent"] == 5.0

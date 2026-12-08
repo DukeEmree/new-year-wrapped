@@ -45,6 +45,42 @@ describe("stats.json schema", () => {
     expect(StatsSchema.safeParse(bad).success).toBe(false);
   });
 
+  test("allows whatsapp.sticker_collection to be null (iOS / chat-only exports)", () => {
+    const emptySplit = { total: 1, me: null, others: null };
+    const chatStats = {
+      messages: emptySplit,
+      hours: Array(24).fill(0),
+      weekdays: Array(7).fill(0),
+      months: Array(12).fill(0),
+      night_messages: 0,
+      active_days: 1,
+      longest_streak: { days: 1, start: "2026-01-01", end: "2026-01-01" },
+      initiations: emptySplit,
+      response_seconds: null,
+      top_emojis: [],
+      top_words: [],
+      media: Object.fromEntries(
+        ["sticker", "gif", "photo", "video", "voice", "audio", "document", "unknown"].map((k) => [k, emptySplit]),
+      ),
+      deleted: 0,
+      edited: 0,
+    };
+    const withNullStickers = {
+      ...SAMPLE_STATS,
+      whatsapp: {
+        me_configured: false,
+        totals: { ...chatStats, top_stickers: null },
+        top_contacts: [],
+        top_groups: [],
+        chats: [],
+        gifs: null,
+        sticker_collection: null,
+        voice_notes: null,
+      },
+    };
+    expect(StatsSchema.safeParse(withNullStickers).success).toBe(true);
+  });
+
   test.skipIf(!existsSync(REAL))("local stats.json matches StatsSchema", () => {
     const result = StatsSchema.safeParse(JSON.parse(readFileSync(REAL, "utf8")));
     if (!result.success) console.error(result.error.issues.slice(0, 10));

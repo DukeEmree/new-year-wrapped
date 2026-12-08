@@ -18,7 +18,7 @@ const onlyIdx = args.indexOf("--only");
 const only = onlyIdx >= 0 ? args[onlyIdx + 1].split(",") : null;
 const positional = args.filter((a, i) => !a.startsWith("--") && (onlyIdx < 0 || i !== onlyIdx + 1));
 const [outDir = "../out", ...worldArgs] = positional;
-const worlds = worldArgs.length ? worldArgs : ["notifications", "wrapped"];
+const worlds = worldArgs.length ? worldArgs : ["notifications", "wrapped", "passport"];
 const root = path.resolve(import.meta.dirname, "..");
 
 const serveUrl = await bundle({

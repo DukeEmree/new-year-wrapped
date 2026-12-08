@@ -8,6 +8,7 @@ Never stored: commit messages, file paths/contents, emails, other contributors, 
 """
 
 import json
+import re
 import subprocess
 from collections import Counter
 from datetime import datetime
@@ -45,10 +46,22 @@ def _log(repo: Path, year: int, tz: ZoneInfo) -> list[dict]:
     return [c for c in commits if c["ts"].year == year]
 
 
+_RENAME_BRACE_RE = re.compile(r"\{[^}]*=>\s*([^}]*)\}")
+
+
+def _normalize_git_path(path_str: str) -> str:
+    s = path_str.strip('"')
+    if "=>" in s:
+        s = _RENAME_BRACE_RE.sub(r"\1", s)
+        if " => " in s:
+            s = s.split(" => ")[-1]
+    return s
+
+
 def _languages(files: list[str]) -> set[str]:
     langs = set()
     for f in files:
-        p = Path(f.strip('"'))
+        p = Path(_normalize_git_path(f))
         if SKIP_PARTS.intersection(p.parts) or ".min." in p.name:
             continue
         if lang := LANGUAGES.get(p.suffix.lower()):

@@ -39,7 +39,7 @@ export const Intro: FC<{ year: number; messages: number }> = ({ year, messages }
           <Decrypt text={String(year)} start={4} step={6} />
         </p>
         <p className="mt-6 text-[56px] font-bold" style={{ opacity: sub, transform: `translateY(${(1 - sub) * 30}px)` }}>
-          your year, in {formatNumber(messages)} messages.
+          {messages > 0 ? `your year, in ${formatNumber(messages)} messages.` : "your year in review."}
         </p>
       </div>
     </Sheet>

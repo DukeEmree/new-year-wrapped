@@ -10,7 +10,7 @@ const nullableInt = int.nullable();
 const hours = z.array(int).length(24);
 const months = z.array(int).length(12);
 
-/** me/others: me_configured false iken null */
+/** me/others: null when me_configured is false */
 const Split = z.strictObject({ total: int, me: nullableInt, others: nullableInt });
 const Ranked = z.strictObject({ name: z.string(), count: int });
 const Streak = z.strictObject({ days: int, start: z.string().nullable(), end: z.string().nullable() });
@@ -32,7 +32,7 @@ const chatStatsShape = {
     total: int,
     me: nullableInt,
     others: nullableInt,
-    me_percent: num.nullable().optional(), // sadece me_configured true iken
+    me_percent: num.nullable().optional(), // present only when me_configured is true
   }),
   response_seconds: z.strictObject({ me: Times, others: Times }).nullable(),
   top_emojis: z.array(z.strictObject({ emoji: z.string(), count: int })),
@@ -45,7 +45,7 @@ const WaChatStats = z.strictObject({
   deleted: int,
   edited: int,
 });
-/** Instagram DM'lerinde media/deleted/edited yok */
+/** Instagram DMs do not track media/deleted/edited */
 const IgChatStats = z.strictObject(chatStatsShape);
 
 const chatEntry = <T extends z.ZodType>(stats: T) =>
@@ -60,7 +60,7 @@ const WhatsApp = z.strictObject({
   gifs: z
     .strictObject({ sent: int, received: int, gif_of_the_year: MediaPath.nullable() })
     .nullable(),
-  sticker_collection: z.strictObject({ unique_total: int, unique_in_year: int, samples: z.array(z.string()) }),
+  sticker_collection: z.strictObject({ unique_total: int, unique_in_year: int, samples: z.array(z.string()) }).nullable(),
   voice_notes: z
     .strictObject({
       count: int,

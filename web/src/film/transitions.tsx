@@ -1,9 +1,8 @@
-/* oxlint-disable react/only-export-components -- yalnızca Remotion paketinde kullanılır, Vite hızlı yenilemesi yok */
+/* oxlint-disable react/only-export-components -- used inside Remotion compositions */
 /**
- * Filmin geçişleri: hepsi kareye bağlı TransitionPresentation'lar (Remotion render'ında motion/rAF
- * kare kaçırır). Fikirler React Bits'ten (PixelSwap, ripple/dalga, zoom) ve kurgu dilinden (whip pan).
- * Bölüm içi: whip, punch. Bölüm değişimi: wave, pixels, iris, blinds.
- * Hızlı kurgu: slam, glitch, zoomThrough, spin; bölüm değişiminde shutter, iris, pixels, blinds.
+ * Frame-driven film transitions (all Remotion TransitionPresentation implementations).
+ * Within-section: whip, punch. Cross-section: wave, pixels, iris, blinds (pageTurn in passport).
+ * Fast cut: slam, glitch, zoomThrough, spin; cross-section: shutter, iris, pixels, blinds.
  */
 import { useId, type FC, type ReactNode } from "react";
 import { AbsoluteFill, Easing, interpolate } from "remotion";
@@ -20,7 +19,7 @@ const make = (component: FC<Props>) => (props: Partial<P> = {}): TransitionPrese
   props: { color: "#ffffff", dir: 1, ...props },
 });
 
-/** Whip pan: iki sahne yatayda savrulur, hızın tepesinde hareket bulanıklığı */
+/** Whip pan: horizontal slide with motion blur at peak velocity */
 const Whip: FC<Props> = ({ children, presentationProgress: p, presentationDirection, passedProps }) => {
   const e = ease(p);
   const entering = presentationDirection === "entering";
@@ -33,7 +32,7 @@ const Whip: FC<Props> = ({ children, presentationProgress: p, presentationDirect
   );
 };
 
-/** Punch: çıkan sahne kameraya doğru büyüyüp silinir, gelen sahne küçükten çarparak oturur */
+/** Punch: outgoing zooms toward camera while incoming snaps into place */
 const Punch: FC<Props> = ({ children, presentationProgress: p, presentationDirection }) => {
   const e = ease(p);
   const entering = presentationDirection === "entering";
@@ -46,7 +45,7 @@ const Punch: FC<Props> = ({ children, presentationProgress: p, presentationDirec
   );
 };
 
-/** Dalga: gelen sahne alttan yükselen dalgalı bir kenarla açılır; kenarda bölüm renginde köpük şeridi */
+/** Wave: rising wavy edge with a section-colored foam stripe */
 const Wave: FC<Props> = ({ children, presentationProgress: p, presentationDirection, passedProps }) => {
   if (presentationDirection === "exiting") {
     return <AbsoluteFill style={{ transform: `translateY(${-ease(p) * 260}px)` }}>{children}</AbsoluteFill>;
@@ -72,7 +71,7 @@ const Wave: FC<Props> = ({ children, presentationProgress: p, presentationDirect
   );
 };
 
-/** Piksel dalgası (React Bits PixelSwap'tan): hücreler köşeden çapraz bir dalgayla büyüyerek açılır */
+/** Pixel wave: diagonal grid cells expand to reveal the entering scene */
 const Pixels: FC<Props> = ({ children, presentationProgress: p, presentationDirection, passedProps }) => {
   const id = useId().replace(/:/g, "");
   if (presentationDirection === "exiting") return <AbsoluteFill>{children}</AbsoluteFill>;
@@ -83,7 +82,7 @@ const Pixels: FC<Props> = ({ children, presentationProgress: p, presentationDire
   const flash: ReactNode[] = [];
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      // köşeden uzaklık + sabit sahte rastgelelik: dalga düzgün ama mekanik değil
+      // Corner distance + deterministic pseudo-random jitter
       const jitter = ((c * 73 + r * 151) % 17) / 17;
       const d = ((passedProps.dir > 0 ? c : cols - 1 - c) / cols + r / rows) / 2;
       const local = interpolate(p, [d * 0.6 + jitter * 0.12, d * 0.6 + jitter * 0.12 + 0.28], [0, 1], {
@@ -112,7 +111,7 @@ const Pixels: FC<Props> = ({ children, presentationProgress: p, presentationDire
   );
 };
 
-/** İris: ortadan büyüyen daire, kenarında bölüm renginde kalın halka */
+/** Iris: expanding center circle bordered by a section-colored ring */
 const Iris: FC<Props> = ({ children, presentationProgress: p, presentationDirection, passedProps }) => {
   const e = ease(p);
   if (presentationDirection === "exiting") {
@@ -129,7 +128,7 @@ const Iris: FC<Props> = ({ children, presentationProgress: p, presentationDirect
   );
 };
 
-/** Panjur: yatay şeritler yukarıdan aşağı sırayla kapanır, her şeridin önünde renk */
+/** Blinds: horizontal bands wipe open top-to-bottom with colored leading edges */
 const Blinds: FC<Props> = ({ children, presentationProgress: p, presentationDirection, passedProps }) => {
   const id = useId().replace(/:/g, "");
   if (presentationDirection === "exiting") return <AbsoluteFill>{children}</AbsoluteFill>;
@@ -159,12 +158,11 @@ const Blinds: FC<Props> = ({ children, presentationProgress: p, presentationDire
 };
 
 // ---------------------------------------------------------------------------------------------
-// Hızlı kurgu geçişleri: kısa (yarım/bir vuruş), ivmelenerek biter; darbe geçişin SON karesinde,
-// yani vuruşta. Hepsi sahnenin tek kopyasıyla çalışır (kopya WebGL zeminini çoğaltır).
-// Kural: p=1'de gelen sahne birebir kendisi olmalı (TransitionSeries sahneyi geçişten sonra da p=1 ile sarar).
+// Fast-cut transitions: short (half/full beat), accelerating to land on the final frame.
+// All operate on a single scene copy and return the unmodified entering scene at p=1.
 const easeIn = Easing.bezier(0.55, 0, 1, 0.45);
 
-/** Slam: gelen sahne büyükten hızlanarak yere çakılır; çıkan sahne geriye kaçıp kararır */
+/** Slam: entering scene drops into place while outgoing recedes and dims */
 const Slam: FC<Props> = ({ children, presentationProgress: p, presentationDirection }) => {
   const e = easeIn(p);
   if (presentationDirection === "exiting") {
@@ -177,7 +175,7 @@ const Slam: FC<Props> = ({ children, presentationProgress: p, presentationDirect
   );
 };
 
-/** Kepenk: ortadan iki yana açılan kapılar; kenarlarda bölüm renginde ince şerit */
+/** Shutter: center-split doors opening outward with section-colored edges */
 const Shutter: FC<Props> = ({ children, presentationProgress: p, presentationDirection, passedProps }) => {
   if (presentationDirection === "exiting") return <AbsoluteFill>{children}</AbsoluteFill>;
   const e = easeIn(p);
@@ -204,7 +202,7 @@ const Shutter: FC<Props> = ({ children, presentationProgress: p, presentationDir
   );
 };
 
-/** İçinden geç: çıkan sahne kameraya doğru patlayıp kaybolur, gelen sahne arkadan yaklaşır */
+/** Zoom-through: outgoing bursts past camera while incoming approaches from behind */
 const ZoomThrough: FC<Props> = ({ children, presentationProgress: p, presentationDirection }) => {
   const e = easeIn(p);
   if (presentationDirection === "exiting") {
@@ -213,14 +211,10 @@ const ZoomThrough: FC<Props> = ({ children, presentationProgress: p, presentatio
   return <AbsoluteFill style={{ transform: `scale(${interpolate(e, [0, 1], [0.82, 1])})`, opacity: Math.min(1, p * 2.5) }}>{children}</AbsoluteFill>;
 };
 
-/**
- * Glitch: gelen sahne iniş anına kadar yalnızca titreşen kırpık şeritler halinde görünür (yatay kayma,
- * renk kayması); tamamı ancak vuruş karesinde gelir, böylece en sert değişim tam vuruşta.
- */
+/** Glitch: jittering horizontal slices until snapping clean on the landing beat */
 const Glitch: FC<Props> = ({ children, presentationProgress: p, presentationDirection, passedProps }) => {
-  // TransitionSeries gelen sahneyi geçiş bittikten sonra da p=1 ile sarar: p=1'de sahne olduğu gibi
   if (presentationDirection === "exiting" || p >= 1) return <AbsoluteFill>{children}</AbsoluteFill>;
-  // Kareye bağlı sahte rastgele: aynı karede hep aynı sıçrama
+  // Frame-deterministic pseudo-random jitter
   const step = Math.floor(p * 8);
   const r = (k: number) => {
     const v = Math.sin((step + 1) * 12.9898 + k * 78.233) * 43758.5453;
@@ -240,7 +234,7 @@ const Glitch: FC<Props> = ({ children, presentationProgress: p, presentationDire
   );
 };
 
-/** Savrulma: gelen sahne yandan dönerek çarpar */
+/** Spin: entering scene swings in from the side with rotational blur */
 const Spin: FC<Props> = ({ children, presentationProgress: p, presentationDirection, passedProps }) => {
   const e = easeIn(p);
   if (presentationDirection === "exiting") {
@@ -253,13 +247,10 @@ const Spin: FC<Props> = ({ children, presentationProgress: p, presentationDirect
   );
 };
 
-/**
- * Sayfa çevirme (pasaport dünyası, bölüm değişimi): çıkan sayfa sol kenarından izleyiciye doğru kalkıp
- * sola devrilir, altındaki yeni sayfa gölgeden çıkar. p=1'de gelen sahne düz çocuklarını döndürür.
- */
-const TURN = 105; // derece
+/** Page turn (passport world cross-section transition): outgoing page lifts and turns left. */
+const TURN = 105; // degrees
 const PERSPECTIVE = 2400;
-/** Dönen sayfanın sağ kenarının ekrandaki x'i (perspektif merkezi ekran ortası) */
+/** Screen X of the turning page's right edge */
 const turnEdge = (deg: number) => {
   const t = (deg * Math.PI) / 180;
   return W / 2 + (W * Math.cos(t) - W / 2) * (PERSPECTIVE / (PERSPECTIVE - W * Math.sin(t)));
@@ -267,8 +258,7 @@ const turnEdge = (deg: number) => {
 
 const PageTurn: FC<Props> = ({ children, presentationProgress: p, presentationDirection }) => {
   const e = Easing.inOut(Easing.cubic)(p);
-  // Sahneler ayrı Sequence'larda: gelen sahne üstte çizilir. Bu yüzden gelen sahne, dönen sayfanın
-  // açtığı alana (sağ kenarın sağı) kırpılır; sayfa 90 dereceyi geçince tamamen görünür.
+  // Clip entering page to the area revealed to the right of the turning page edge
   if (presentationDirection === "entering") {
     if (p >= 1) return <AbsoluteFill>{children}</AbsoluteFill>;
     const edge = Math.max(0, Math.min(W, turnEdge(e * TURN)));
@@ -277,7 +267,7 @@ const PageTurn: FC<Props> = ({ children, presentationProgress: p, presentationDi
       <AbsoluteFill style={{ clipPath: `inset(0 0 0 ${edge}px)` }}>
         {children}
         <AbsoluteFill style={{ background: `rgba(12,22,32,${shade})` }} />
-        {/* sayfanın yere düşen gölgesi, kenarın hemen sağında */}
+        {/* Page shadow cast onto the revealed page */}
         <AbsoluteFill style={{ background: `linear-gradient(90deg, rgba(0,0,0,${0.35 * (1 - e)}) ${edge}px, transparent ${edge + 140}px)` }} />
       </AbsoluteFill>
     );
@@ -286,7 +276,7 @@ const PageTurn: FC<Props> = ({ children, presentationProgress: p, presentationDi
     <AbsoluteFill style={{ perspective: PERSPECTIVE }}>
       <AbsoluteFill style={{ transform: `rotateY(${-e * TURN}deg)`, transformOrigin: "0% 50%", backfaceVisibility: "hidden" }}>
         {children}
-        {/* kalkan sayfanın kıvrımında koyulaşan ışık */}
+        {/* Fold shading on the lifting page */}
         <AbsoluteFill style={{ background: `linear-gradient(90deg, rgba(0,0,0,0) 35%, rgba(0,0,0,${0.4 * e}))` }} />
       </AbsoluteFill>
     </AbsoluteFill>
@@ -307,9 +297,9 @@ export const pixels = make(Pixels);
 export const iris = make(Iris);
 export const blinds = make(Blinds);
 
-/** Bölüm değişiminde dönen geçişler */
+/** Cross-section transitions for the normal profile */
 export const SECTION_CUTS = [wave, pixels, iris, blinds];
 
-/** Hızlı kurgu: bölüm içinde dönen sert kesmeler ve bölüm değişimleri */
+/** Within-section and cross-section transitions for the fast profile */
 export const FAST_CUTS = [slam, glitch, zoomThrough, spin];
 export const FAST_SECTION_CUTS = [shutter, iris, pixels, blinds];

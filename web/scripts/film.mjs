@@ -17,7 +17,7 @@ const teaser = args.includes("--teaser");
 const variant = args.find((a) => a.startsWith("--section="))?.slice("--section=".length) ?? (args.includes("--fast") ? "fast" : undefined);
 const jobs = teaser ? ["teaser", "film-teaser", "film-teaser-fast"].map((n) => [n, n]) : [[variant ? `film-${variant}` : "film", variant ? `film-${variant}` : "film"]];
 const [outDir = "../out", ...worldArgs] = args.filter((a) => !a.startsWith("--"));
-const worlds = worldArgs.length ? worldArgs : ["notifications", "wrapped"];
+const worlds = worldArgs.length ? worldArgs : ["notifications", "wrapped", "passport"];
 const root = path.resolve(import.meta.dirname, "..");
 
 const serveUrl = await bundle({
@@ -40,7 +40,7 @@ for (const [world, [name, suffix]] of worlds.flatMap((w) => jobs.map((j) => [w, 
     console.log(`skipped (no data): ${id}`);
     continue;
   }
-  const hasAudio = Boolean(comp.props.music) || suffix === "teaser";
+  const hasAudio = Boolean(comp.props.music) || suffix.includes("teaser");
   const out = path.resolve(outDir, world, draft ? `${name}-draft.mp4` : `${name}.mp4`);
   mkdirSync(path.dirname(out), { recursive: true });
   const t0 = Date.now();

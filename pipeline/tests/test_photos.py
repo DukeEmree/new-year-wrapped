@@ -37,6 +37,7 @@ def test_photos(tmp_path):
     _sidecar(tmp_path, f"{SECRET_NAME}3.heic", (2026, 8, 1, 9, 0), origin={"fromSharedAlbum": {}})
     _sidecar(tmp_path, f"{SECRET_NAME}4.jpg", (2025, 12, 31, 9, 0), pkg="com.whatsapp")
     (tmp_path / "metadata.json").write_text(json.dumps({"title": "Album"}), encoding="utf-8")
+    (tmp_path / "list.json").write_text(json.dumps([1, 2, 3]), encoding="utf-8")
 
     warnings: list[str] = []
     p = build_photos(tmp_path, 2026, TZ, warnings)

@@ -1,6 +1,6 @@
 /**
- * React Bits'in BlurText ve SplitText efektlerinden uyarlanmış, kareye bağlı metin girişleri. Metin
- * içindeki öğeler (<Accent>, <br />) korunur; yalnızca düz metin kelimelere ya da harflere bölünür.
+ * Frame-driven text entrances (blur-words and split-chars). Preserves inline elements
+ * such as <Accent> and <br /> while splitting plain text into words or characters.
  */
 import { Children, cloneElement, isValidElement, type CSSProperties, type FC, type ReactElement, type ReactNode } from "react";
 import { interpolate, spring, useVideoConfig } from "remotion";
@@ -8,7 +8,7 @@ import { useEnter, useLocalFrame } from "../world";
 
 type Piece = (i: number, text: string) => ReactNode;
 
-/** Düz metni parçalara böler, her parçaya sıra numarası verir; öğelerin içine de iner */
+/** Split plain text recursively into words or characters, keeping React elements intact */
 function split(node: ReactNode, by: "words" | "chars", piece: Piece, counter: { i: number }): ReactNode {
   return Children.map(node, (child) => {
     if (typeof child === "string" || typeof child === "number") {
@@ -17,7 +17,7 @@ function split(node: ReactNode, by: "words" | "chars", piece: Piece, counter: { 
         if (!part) return null;
         if (/^\s+$/.test(part)) return part;
         if (by === "words") return piece(counter.i++, part);
-        // Harfler, kelime satır sonunda bölünmesin diye bir kelime kabının içinde
+        // Wrap characters per word so line breaks never split inside a word
         return (
           <span key={counter.i} className="inline-block whitespace-nowrap">
             {[...part].map((ch) => piece(counter.i++, ch))}
@@ -34,7 +34,7 @@ function split(node: ReactNode, by: "words" | "chars", piece: Piece, counter: { 
   });
 }
 
-/** Kelime kelime: bulanık ve hafif yukarıdan, netleşerek oturur */
+/** Word by word: fades in from blur and slight upward offset */
 export const BlurWords: FC<{ children: ReactNode; step?: number; blur?: number }> = ({ children, step = 4, blur = 14 }) => {
   const frame = useLocalFrame();
   const { fps } = useVideoConfig();
@@ -56,7 +56,7 @@ export const BlurWords: FC<{ children: ReactNode; step?: number; blur?: number }
   return <>{split(children, "words", piece, { i: 0 })}</>;
 };
 
-/** Harf harf: aşağıdan yaylanarak, hafif dönerek fırlar */
+/** Character by character: springs up with subtle rotation */
 export const SplitChars: FC<{ children: ReactNode; step?: number }> = ({ children, step = 1.2 }) => {
   const frame = useLocalFrame();
   const { fps } = useVideoConfig();

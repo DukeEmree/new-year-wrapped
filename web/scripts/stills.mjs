@@ -19,7 +19,9 @@ const serveUrl = await bundle({
 });
 const chromiumOptions = { gl: process.env.WRAPPED_GL ?? "angle-egl" };
 const comps = await getCompositions(serveUrl, { chromiumOptions });
-const wanted = only.length ? only.map((a) => a.split("@")) : comps.map((c) => [c.id]);
+const wanted = only.length
+  ? only.map((a) => a.split("@"))
+  : comps.filter((c) => !c.id.includes("-film") && !c.id.endsWith("-teaser") && c.props.available).map((c) => [c.id]);
 for (const [id, at] of wanted) {
   const comp = comps.find((c) => c.id === id);
   if (!comp) {

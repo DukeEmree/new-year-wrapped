@@ -1,7 +1,7 @@
 import { registerRoot } from "remotion";
 import { RemotionRoot } from "./Root";
 
-// Remotion'ın render sayfası lang="en"; CSS `uppercase` Türkçe kurallarla çalışsın diye ("ÖZETİ", "İNSANI")
-document.documentElement.lang = "tr";
+// Ensure consistent English casing rules during headless Remotion renders
+document.documentElement.lang = "en";
 
 registerRoot(RemotionRoot);

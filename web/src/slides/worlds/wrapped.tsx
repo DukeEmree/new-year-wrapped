@@ -51,9 +51,9 @@ export const Title: FC<TextProps> = ({ children }) => (
   </h1>
 );
 
-/** İşaretleyici şerit: vurgu renginde zemin, zemin renginde metin */
+/** Highlighter stripe: accent background with inverted text */
 export const Accent: FC<TextProps> = ({ children }) => {
-  // Fosforlu kalem: şerit başlığın harfleriyle birlikte soldan sağa çekilir
+  // Sweeps left-to-right alongside the title characters
   const p = progressAt(useLocalFrame(), useEnter() + 6, 22);
   return (
     <span
@@ -94,7 +94,7 @@ export const BigNumber: FC<BigNumberProps> = ({ value, prefix, suffix, unit }) =
   );
 };
 
-/** Numaralı liste: dev sıra numarası, kalın ad, sağda sayı */
+/** Numbered ranking list: oversized index, bold label, right-aligned count */
 export const Ranking: FC<RankingProps> = ({ rows, heading }) => {
   const start = useEnter();
   const frame = useLocalFrame();
@@ -135,7 +135,7 @@ const RankLine: FC<{ index: number; label: string; value: number; note?: string;
   );
 };
 
-/** Kalın yuvarlak çubuklar; en yüksek çubuk tam renk, diğerleri soluk */
+/** Bold rounded bars; peak bar at full opacity, others dimmed */
 export const Series: FC<SeriesProps> = ({ values, labels, heading }) => {
   const frame = useLocalFrame();
   const start = useEnter();
@@ -238,7 +238,7 @@ export const Clock: FC<ClockProps> = ({ hour, caption }) => (
   </div>
 );
 
-/** Özet kartı: iki sütunlu, her hücrede küçük etiket ve kalın değer */
+/** Summary card: two-column grid with uppercase labels and bold values */
 export const Summary: FC<SummaryProps> = ({ rows }) => {
   const section = useSection();
   const s = useEntrance(0, 14);

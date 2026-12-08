@@ -152,6 +152,8 @@ def test_build_google_english_json(tmp_path):
          "subtitles": [{"name": "Daft Punk - Topic", "url": "https://youtube.com/channel/1"}], "time": "2026-05-10T02:00:00.000Z"},
         {"header": "YouTube", "title": f"Watched {SECRETS[2]}", "titleUrl": "https://www.youtube.com/watch?v=22222222222",
          "subtitles": [{"name": "Veritasium", "url": "https://youtube.com/channel/2"}], "time": "2026-05-11T15:00:00.000Z"},
+        {"header": "YouTube", "title": "Watched Deleted Video",
+         "subtitles": [{"name": "Veritasium", "url": "https://youtube.com/channel/2"}], "time": "2026-05-11T16:00:00.000Z"},
     ]), encoding="utf-8")
     (yt / "history" / "search-history.json").write_text(json.dumps([
         {"header": "YouTube", "title": f"Searched for {SECRETS[1]}", "time": "2026-05-12T10:00:00.000Z"},
@@ -180,9 +182,9 @@ def test_build_google_english_json(tmp_path):
 
     warnings: list[str] = []
     yt_data, g_data, _ = build_google(tmp_path / "google", CFG_UTC, warnings)
-    assert yt_data["watches"]["total"] == 2 and yt_data["watches"]["music"] == 1
+    assert yt_data["watches"]["total"] == 3 and yt_data["watches"]["music"] == 1
     assert yt_data["music"]["top_artists"] == [{"name": "Daft Punk", "count": 1}]
-    assert yt_data["top_channels"] == [{"name": "Veritasium", "count": 1}]
+    assert yt_data["top_channels"] == [{"name": "Veritasium", "count": 2}]
     assert yt_data["searches"] == 1 and yt_data["comments"] == 1
     assert yt_data["votes"] == {"liked": 1, "disliked": 0, "poll_votes": 1}
     assert g_data["search"]["total"] == 1 and g_data["search"]["night_activity"] == 1

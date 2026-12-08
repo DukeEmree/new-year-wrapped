@@ -82,7 +82,7 @@ export const SLIDES: SlideDef[] = [
     id: "wa-people",
     seconds: 7,
     select: ({ year, whatsapp: w }) =>
-      w && w.top_contacts.length ? { year, total: w.totals.messages.total, me: w.totals.messages.me ?? 0, contacts: w.top_contacts } : null,
+      w && w.top_contacts.length ? { year, total: w.totals.messages.total, me: w.totals.messages.me, contacts: w.top_contacts } : null,
     Component: WaPeople,
   }),
   defineSlide({
@@ -103,7 +103,7 @@ export const SLIDES: SlideDef[] = [
     id: "wa-night",
     seconds: 8,
     select: ({ year, whatsapp: w }) =>
-      w ? { year, hours: w.totals.hours, night: w.totals.night_messages, streak: w.totals.longest_streak } : null,
+      w && w.totals.messages.total > 0 ? { year, hours: w.totals.hours, night: w.totals.night_messages, streak: w.totals.longest_streak } : null,
     Component: WaNight,
   }),
   defineSlide({
@@ -150,7 +150,10 @@ export const SLIDES: SlideDef[] = [
   defineSlide({
     id: "ig-likes",
     seconds: 7,
-    select: ({ year, instagram: i }) => (i ? { year, activity: i.activity } : null),
+    select: ({ year, instagram: i }) =>
+      i && i.activity.stories_viewed + i.activity.liked_comments + i.activity.liked_posts + i.activity.story_likes > 0
+        ? { year, activity: i.activity }
+        : null,
     Component: IgLikes,
   }),
   defineSlide({

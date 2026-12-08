@@ -33,9 +33,9 @@ def read_activity_json(path: Path, tz: ZoneInfo) -> list[dict]:
         title = str(item.get("title") or "").strip()
         links: list[tuple[str, str]] = []
         title_url = item.get("titleUrl")
-        if title_url:
-            links.append((str(title_url), _clean_watch_title(title)))
         subs = item.get("subtitles") or []
+        if title_url or subs:
+            links.append((str(title_url or ""), _clean_watch_title(title)))
         if subs and isinstance(subs[0], dict):
             links.append((str(subs[0].get("url") or ""), str(subs[0].get("name") or "")))
         out.append({

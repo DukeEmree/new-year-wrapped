@@ -14,13 +14,13 @@ function balance(me: number, total: number): string {
   return p > 0.55 ? `${share} were yours — you did the talking.` : `${share} were yours — more of a listener.`;
 }
 
-export const WaPeople: FC<Base & { total: number; me: number; contacts: WA["top_contacts"] }> = ({ year, total, me, contacts }) => (
+export const WaPeople: FC<Base & { total: number; me: number | null; contacts: WA["top_contacts"] }> = ({ year, total, me, contacts }) => (
   <Sheet year={year} section="whatsapp">
     <Title>
       Your <Accent>top five</Accent> people.
     </Title>
     <Caption>
-      <Strong>{formatNumber(total)}</Strong> messages this year. {balance(me, total)}
+      <Strong>{formatNumber(total)}</Strong> messages this year.{me !== null && <> {balance(me, total)}</>}
     </Caption>
     <Ranking rows={contacts.slice(0, 5).map((c, i) => ({ label: c.name, value: c.total, note: i === 0 ? "messages" : undefined }))} />
   </Sheet>

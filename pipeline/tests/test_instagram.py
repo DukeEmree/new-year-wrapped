@@ -82,6 +82,8 @@ def test_fix_text():
     assert fix_text(broken) == "Café résumé"
     assert fix_text("Café résumé") == "Café résumé"
     assert fix_text("AÇÃO") == "AÇÃO"
+    broken_emoji = "😂❤️ — hello".encode("utf-8").decode("latin-1")
+    assert fix_text(broken_emoji) == "😂❤️ — hello"
 
 
 @pytest.fixture

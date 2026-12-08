@@ -170,7 +170,7 @@ def build_steam(steam_dir: Path, year: int, warnings: list[str]) -> dict | None:
     for r in buys:
         months[r["date"].month - 1] += r["paid"]
     for r in refunds:
-        months[r["date"].month - 1] -= r["paid"]
+        months[r["match"]["date"].month - 1] -= r["paid"]
     deepest = max((r for r in kept if r["discount"] is not None), key=lambda r: (r["discount"], r["date"]), default=None)
     biggest = max(buys, key=lambda r: (len(r["items"]), r["paid"]))
     currency = Counter(r["currency"] for r in buys).most_common(1)[0][0]

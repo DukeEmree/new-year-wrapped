@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/banner.png" width="100%" alt="Wrapped — Spotify Wrapped for the rest of your apps" />
+</p>
+
 # Wrapped
 
 Spotify Wrapped for the rest of your apps.

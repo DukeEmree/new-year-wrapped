@@ -69,3 +69,9 @@ def test_github_me_from_config(tmp_path):
     g = build_github(tmp_path / "gh", {**CFG, "me": {"github": ["ME@example.com"]}}, warnings)
     assert warnings == [] and g["commits"] == 1 and g["languages"] == [{"name": "Python", "commits": 1}]
     assert g["top_repo"] == {"name": "fork", "commits": 1, "private": False}
+
+
+def test_github_renamed_file_language():
+    from wrapped.github.build import _languages
+
+    assert _languages(["src/{old.ts => new.ts}", "lib/a.py => lib/b.rs"]) == {"TypeScript", "Rust"}

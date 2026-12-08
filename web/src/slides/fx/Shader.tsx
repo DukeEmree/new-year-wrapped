@@ -1,13 +1,13 @@
 /**
- * Kareye bağlı WebGL2 tuvali: program bir kez derlenir, her karede uniform'lar kareden hesaplanıp
- * eşzamanlı çizilir (preserveDrawingBuffer: render ekran görüntüsü çizimi kaçırmaz).
- * WebGL yoksa hiçbir şey çizmez; arkadaki düz zemin görünür kalır.
+ * Frame-driven WebGL2 canvas: compiles once, updates uniforms from the current frame synchronously
+ * (preserveDrawingBuffer ensures headless screenshots never miss a frame).
+ * Falls back cleanly to the solid background if WebGL2 is unavailable.
  */
 import { useLayoutEffect, useRef, type CSSProperties, type FC } from "react";
 import { useCurrentFrame, useVideoConfig } from "remotion";
 import { VERTEX } from "./shaders";
 
-/** float, vec2, int ya da vec3 dizisi (art arda düz liste) */
+/** float, vec2, int, or flat vec3 array */
 export type Uniform = number | [number, number] | { int: number } | { vec3: number[] };
 export type Uniforms = Record<string, Uniform>;
 
@@ -53,7 +53,7 @@ function apply(state: GLState, name: string, value: Uniform) {
 export const Shader: FC<{
   fragment: string;
   uniforms: (time: number, frame: number) => Uniforms;
-  /** çizim çözünürlüğü kompozisyonun kaçta biri (render süresi için) */
+  /** render resolution ratio relative to composition size */
   scale?: number;
   alpha?: boolean;
   style?: CSSProperties;
@@ -74,8 +74,7 @@ export const Shader: FC<{
       state.current = null;
       if (!s) return;
       s.gl.deleteProgram(s.program);
-      // Bağlam yalnızca tuval gerçekten sökülünce bırakılır (slayt geçişi). StrictMode'un anlık
-      // sök-kur döngüsünde tuval yerinde kalır; orada bağlamı öldürmek yeniden kurulumu bozar.
+      // Release WebGL context only on real unmount (not React StrictMode's immediate remount)
       setTimeout(() => {
         if (!canvas.isConnected) s.gl.getExtension("WEBGL_lose_context")?.loseContext();
       }, 0);
