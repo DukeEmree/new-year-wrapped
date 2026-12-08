@@ -1,0 +1,37 @@
+/* Single CSS entry shared by Vite (Story Player) and Remotion (renders).
+   Slide palettes live in src/slides/world.tsx; this file defines Player shell tokens. */
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #0a0c11;          /* Player background & Notifications wallpaper */
+  --color-paper: #f4f6fa;        /* Primary text */
+  --color-paper-dim: #aab3c2;    /* Secondary text (8.6:1 on ink) */
+  --color-accent: #4c8dff;       /* Primary button, selection, focus ring */
+
+  --font-sans: "Inter", sans-serif;
+  --font-poster: "Figtree", sans-serif;
+
+  /* Story safe zone (1080x1920): avoids top/bottom social story chrome */
+  --spacing-safe-top: 250px;
+  --spacing-safe-bottom: 340px;
+}
+
+@layer base {
+  html,
+  body {
+    background: var(--color-ink);
+    color: var(--color-paper);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  ::selection {
+    background: var(--color-accent);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+}

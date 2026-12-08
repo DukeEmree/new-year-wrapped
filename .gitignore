@@ -1,0 +1,47 @@
+# Personal data and generated outputs (never committed)
+data/
+out/
+config.yaml
+web/public/stats.json
+web/public/media/
+
+# Dependencies and build outputs
+node_modules/
+.venv/
+__pycache__/
+.pytest_cache/
+web/dist/
+dist/
+
+# Background music and optional local overrides (copyrighted audio stays local)
+web/public/music/*
+web/public/cursor/
+web/public/sfx/notification.mp3
+
+# Local editor, AI tool, and working state
+.claude/
+.impeccable/
+prompts/
+*.local.*
+*.local
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Logs and test artifacts
+*.log
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# OS and IDE files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+.vscode/
+.idea/

@@ -1,0 +1,90 @@
+# AGENTS.md — AI Agent Playbook for Wrapped
+
+This repository is an open-source template for generating a privacy-first, Spotify-Wrapped-style personal year in review (1080x1920 story slides, interactive local Story Player, and beat-synced MP4 films) from local data exports.
+
+Any AI coding agent (Claude Code, Codex, Cursor, Antigravity, Gemini CLI, OpenCode, etc.) can guide a user from a fresh clone to their own finished Wrapped.
+
+---
+
+## 1. Non-Negotiable Privacy Rules
+
+When working with a user's real data in `data/` or `config.yaml`:
+
+- **NEVER read, quote, print, or log raw personal content** — no message bodies, comment texts, search queries, photo GPS coordinates, filenames, card digits, gift recipients, or private repo names.
+- **NEVER commit** `data/`, `out/`, `config.yaml`, `web/public/stats.json`, `web/public/media/`, or `web/public/music/*`. They are all gitignored.
+- **Prefer `bun run check:json`** to inspect what exports are present without opening personal files.
+- **Keep `anonymize_contacts: true`** unless the user explicitly asks for real names (for a private-only build). When enabled, people become initials (`A.`), groups become `Group 1/2/...`, subreddits become `Community 1/2/...`, and contact names are scrubbed from `top_words`.
+- If you run `bun run stats -- --show-candidates` to help the user identify their `me` values, do not copy contact names into repo files or commit messages.
+
+---
+
+## 2. Guided User Onboarding Flow
+
+When a user asks you to build their Wrapped, follow these steps in order:
+
+1. **Preflight check**
+   - Run `bun run check:json`.
+   - Report missing system tools (`uv`, `bun`, `node`, `ffmpeg`, `ffprobe`, `git`) and install dependencies with `bun run setup` if needed.
+   - If the user wants to preview the design before exporting data, run `bun run demo` and `bun run dev` so they can explore all 3 visual worlds (`Notifications`, `Wrapped`, `Passport`) immediately.
+
+2. **Choose platforms & export data**
+   - Every platform is **optional** (WhatsApp, Instagram, Reddit, Google Takeout / YouTube / Google Photos, Steam, GitHub). Slides for missing platforms are skipped automatically.
+   - Ask which platforms the user wants to include, then walk them through the exact export steps in `docs/DATA_EXPORT.md`.
+   - Re-run `bun run check:json` after they place files into `data/` to verify folder structure and detected formats (JSON, HTML, ZIP, CSV, TXT, Git).
+
+3. **Configure `config.yaml`**
+   - Copy `config.yaml.example` to `config.yaml` if it does not exist.
+   - Set `year`, `timezone` (IANA name such as `America/New_York`, `Europe/London`, `Europe/Istanbul`), `language` (`en`, `tr`, or `auto`), and `anonymize_contacts`.
+   - Populate `me` (`whatsapp`, `instagram`, `reddit`, `github`). If unsure of exact display names, run `cd pipeline && uv run python build_stats.py --show-candidates`.
+   - Optionally configure `people` to merge the same friend across WhatsApp and Instagram in the `overall` section.
+
+4. **Build & verify statistics**
+   - Run `bun run stats`.
+   - Check the printed summary and warnings (e.g. unmatched `me` names or missing optional sub-files).
+   - Run `bun run test` to validate `web/public/stats.json` against the strict Zod schema (`web/src/stats.ts`).
+
+5. **Optional customization**
+   - Ask if the user wants to:
+     - Change slide language or rewrite slide copy/tone (`web/src/slides/*.tsx` and `web/src/slides/worlds/*.tsx`).
+     - Add background music for the film using `bun run prep-music -- --input <song> --start <first_beat_sec> --bpm <bpm>` and update `BPM` in `web/src/film/config.ts`.
+     - Add a new platform or custom slide (see Section 3 below).
+
+6. **Preview & export**
+   - Preview interactively: `bun run dev` (switch themes in UI or with `?theme=notifications`, `?theme=wrapped`, `?theme=passport`).
+   - Visual spot-check PNGs: `bun run stills` (writes to `out/review/`).
+   - Export all standalone story slides (PNG + silent MP4): `bun run export` (or `cd web && node scripts/export.mjs ../out notifications wrapped passport`).
+   - Export full beat-synced film: `bun run film` (normal) or `bun run film:fast` (fast cut). Add `--draft` for quick 540x960 previews or `--teaser` for the lock-screen tap-to-open intro.
+   - If rendering on a machine without GPU WebGL support, set `WRAPPED_GL=swangle`.
+
+---
+
+## 3. Architecture & Hard Rules
+
+- **Pipeline computes, Web displays:** All aggregation, timezone conversion, and anonymization happen in `pipeline/` (Python). `web/` never parses raw exports or performs anonymization.
+- **Single source of truth for schema:** `pipeline/SCHEMA.md` and `web/src/stats.ts` (strict Zod schema) must stay in sync. Adding a field to `build_stats.py` without updating `web/src/stats.ts` will fail `bun test`.
+- **Frame-driven animations only inside slides:** Every animation inside `web/src/slides/` and `web/src/film/` MUST be driven by `useLocalFrame()` / `useCurrentFrame()`, `interpolate()`, and `spring()`. Never use `motion`, CSS transitions/keyframes, `setTimeout`, or `requestAnimationFrame` inside Remotion compositions. (`motion` is allowed only in the outer `StoryPlayer` shell.)
+- **One content layer, three worlds:** Slides only import layout blocks from `web/src/slides/kit.tsx` (`Sheet`, `Title`, `Accent`, `Caption`, `Strong`, `BigNumber`, `Ranking`, `Series`, `Split`, `Tiles`, `Clock`, `Summary`). Never hardcode world-specific styles inside slide content files.
+- **Safe zones:** Composition size is 1080x1920 at 30 fps. Keep critical content outside the top 250px and bottom 340px so Instagram/TikTok story chrome never overlaps text.
+- **No external runtime requests:** Fonts (`Inter`, `Figtree`, `JetBrains Mono` with Latin + Latin-Ext) are bundled locally via `@fontsource`.
+
+---
+
+## 4. Extending & Customizing
+
+### Add a new platform (e.g., Spotify, Discord, Letterboxd, Apple Health)
+1. Create `pipeline/wrapped/<platform>/build.py` returning a privacy-safe dict or `None` when `data/<platform>/` is absent.
+2. Wire it into `pipeline/build_stats.py` and `pipeline/wrapped/doctor.py`, and document its schema in `pipeline/SCHEMA.md`.
+3. Add a strict nullable Zod object in `web/src/stats.ts` and sample data in `pipeline/wrapped/demo.py`.
+4. Add a new `Section` key in `web/src/slides/world.tsx` (`SECTION`, `POSTER`), plus colors/seeds in `notifications.tsx`, `wrapped.tsx`, and `passport.tsx`.
+5. Create `web/src/slides/<platform>.tsx` using only `kit.tsx` blocks, register slides in `web/src/slides/registry.ts`, and update `sectionOf()` in `web/src/film/config.ts`.
+6. Add pytest coverage in `pipeline/tests/` and run `bun run test && bun run lint && bun run build`.
+
+### Translate slides to another language
+- Edit copy in `web/src/slides/*.tsx`, `web/src/slides/worlds/*.tsx`, `web/src/film/Bookends.tsx`, `web/src/film/Film.tsx`, `web/src/film/Teaser.tsx`, and `web/src/player/StoryPlayer.tsx`.
+- Update `Intl.NumberFormat` locale and `MONTHS` in `web/src/slides/utils.ts`.
+- Bundled fonts already include `latin` and `latin-ext` subsets (covering most European languages including Turkish, German, French, Spanish, Polish, etc.).
+
+### Add a new visual world
+1. Create `web/src/slides/worlds/<name>.tsx` exporting all 12 `Kit` components (`kit.tsx`).
+2. Register the world in `WORLDS` (`web/src/slides/world.tsx`), `KITS` (`web/src/slides/kit.tsx`), and `WORLD_LABEL` (`web/src/player/StoryPlayer.tsx`).
+3. Verify with `bun run build` and `node web/scripts/stills.mjs out/review <name>-opening`.

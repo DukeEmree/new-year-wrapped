@@ -1,0 +1,25 @@
+{
+  "name": "wrapped",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Privacy-first personal year-in-review slides and beat-synced films built with Python, React, and Remotion",
+  "scripts": {
+    "setup": "cd pipeline && uv sync && cd ../web && bun install",
+    "check": "cd pipeline && uv run python build_stats.py --check",
+    "check:json": "cd pipeline && uv run python build_stats.py --check --json",
+    "demo": "cd pipeline && uv run python build_stats.py --demo",
+    "stats": "cd pipeline && uv run python build_stats.py",
+    "prep-music": "cd pipeline && uv run python prep_music.py",
+    "dev": "cd web && bun run dev",
+    "build": "cd web && bun run build",
+    "lint": "cd web && bun run lint",
+    "studio": "cd web && bun run studio",
+    "test": "bun run test:pipeline && bun run test:web",
+    "test:pipeline": "cd pipeline && uv run pytest",
+    "test:web": "cd web && bun test",
+    "export": "cd web && node scripts/export.mjs ../out",
+    "film": "cd web && node scripts/film.mjs ../out",
+    "film:fast": "cd web && node scripts/film.mjs ../out --fast",
+    "stills": "cd web && node scripts/stills.mjs ../out/review"
+  }
+}

@@ -1,0 +1,31 @@
+# Copy this file to config.yaml and fill in your own details.
+# config.yaml is gitignored and never leaves your machine.
+
+year: 2026
+
+# Any IANA timezone name (e.g. UTC, America/New_York, Europe/London, Europe/Istanbul, Asia/Tokyo)
+timezone: UTC
+
+# Stopword language for top-words filtering: en, tr, or auto (filters both English and Turkish)
+language: auto
+
+# Your own display names / usernames / commit emails per platform.
+# Run `bun run stats -- --show-candidates` to detect candidate names from your exports.
+me:
+  whatsapp: []       # e.g. ["Alex Morgan"]
+  instagram: []      # e.g. ["Alex Morgan", "alex.morgan"]
+  reddit: ""         # e.g. "alex_morgan" (with or without u/)
+  github: []         # commit emails; if empty, the most frequent author email in the year is used
+
+# Optional: merge the same person across WhatsApp and Instagram in the "overall" section.
+# Platform sections themselves stay independent. Matching uses real names; anonymization runs last.
+people: []
+# Example:
+# people:
+#   - whatsapp: "Alex Morgan"
+#     instagram: ["Alex M.", "alex.morgan"]
+#     instagram_threads: ["instagramuser_123456"]  # optional: deactivated account inbox folder
+
+# When true (recommended), people become initials (A.), groups become Group 1/2/...,
+# and subreddits become Community 1/2/... Also scrubs contact names from top_words.
+anonymize_contacts: true
