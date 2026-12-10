@@ -4,12 +4,15 @@
  *   #/demo   synthetic demo player (public/stats.json, as before)
  *   #/create creation wizard
  *   #/play   the user's own Wrapped, loaded from IndexedDB
+ *   #/guide[/<platform>]  in-site data-export guide (see guide/route.ts)
  * Player deep links keep working: ?theme= may sit in the search part
  * (?theme=wrapped#/play) or after the route (#/play?theme=wrapped).
  */
 import { useCallback, useEffect, useState } from "react";
 import { DeleteDialog } from "./components/DeleteDialog";
+import { Guide } from "./components/Guide";
 import { Landing } from "./components/Landing";
+import { isGuideRoute, parseGuidePlatform } from "./guide/route";
 import { PlayerToolbar } from "./components/PlayerToolbar";
 import { deleteMyData } from "./components/deleteData";
 import { fontsReady } from "./fonts";
@@ -22,13 +25,14 @@ import { loadBuild } from "./store/index";
 import { registerMedia } from "./slides/media";
 import { Wizard } from "./wizard/Wizard";
 
-type Route = "landing" | "demo" | "create" | "play";
+type Route = "landing" | "demo" | "create" | "play" | "guide";
 
 function routeFromHash(): Route {
   const route = window.location.hash.split("?")[0];
   if (route === "#/demo") return "demo";
   if (route === "#/create") return "create";
   if (route === "#/play") return "play";
+  if (isGuideRoute(window.location.hash)) return "guide";
   return "landing";
 }
 
@@ -44,7 +48,9 @@ function useHashRoute(): Route {
   useEffect(() => {
     const onChange = () => {
       setRoute(routeFromHash());
-      window.scrollTo(0, 0);
+      // Guide deep links scroll to their platform section themselves;
+      // scrolling to the top here would fight that.
+      if (!parseGuidePlatform(window.location.hash)) window.scrollTo(0, 0);
     };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
@@ -195,16 +201,34 @@ function PlayPage() {
 
 function Router() {
   const route = useHashRoute();
-  switch (route) {
-    case "demo":
-      return <DemoPage />;
-    case "create":
-      return <Wizard />;
-    case "play":
-      return <PlayPage />;
-    default:
-      return <Landing />;
-  }
+  // The wizard holds uploaded files in memory only, so navigating to the
+  // guide and back must not unmount it: keep it mounted (hidden) while a
+  // guide detour from the wizard is on screen, then reveal the same
+  // instance — files, scan and step — on "Back to the wizard".
+  const [keepWizard, setKeepWizard] = useState(route === "create");
+  useEffect(() => {
+    /* oxlint-disable-next-line react/set-state-in-effect -- remembering whether the wizard was visited this session, for the guide detour */
+    if (route === "create") setKeepWizard(true);
+    else if (route !== "guide") setKeepWizard(false);
+  }, [route]);
+
+  // The wizard slot must keep the exact same element shape on #/create and
+  // on a #/guide detour (only `hidden` flips), or React would remount it
+  // and drop the in-memory files.
+  const showWizard = route === "create" || (route === "guide" && keepWizard);
+  return (
+    <>
+      {showWizard && (
+        <div hidden={route !== "create"}>
+          <Wizard />
+        </div>
+      )}
+      {route === "demo" && <DemoPage />}
+      {route === "play" && <PlayPage />}
+      {route === "guide" && <Guide platform={parseGuidePlatform(window.location.hash)} />}
+      {route === "landing" && <Landing />}
+    </>
+  );
 }
 
 export default function App() {

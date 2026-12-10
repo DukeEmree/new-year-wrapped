@@ -1,7 +1,7 @@
 import { useRef, useState, type DragEvent } from "react";
 import type { Platform, PlatformStatus } from "../engine/types";
+import { guideHref, markGuideOrigin } from "../guide/route";
 import { useI18n } from "../i18n/index";
-import { GUIDE_URL } from "../links";
 import type { WizardAction, WizardState } from "./reducer";
 
 const PLATFORM_META: { id: Platform; label: string; color: string; helpKey: "helpWhatsApp" | "helpInstagram" | "helpReddit" | "helpGoogle" | "helpSteam" }[] = [
@@ -154,11 +154,23 @@ export function FilesStep({
                   </span>
                 </div>
                 <p className="mt-1.5 text-sm leading-relaxed text-paper-dim">{t[p.helpKey]}</p>
+                <a
+                  href={guideHref(p.id)}
+                  onClick={() => markGuideOrigin("wizard")}
+                  aria-label={`${t.howDoIGetThis} — ${p.label}`}
+                  className="mt-2 inline-block text-sm font-semibold text-accent underline underline-offset-4"
+                >
+                  {t.howDoIGetThis} →
+                </a>
               </li>
             );
           })}
         </ul>
-        <a href={GUIDE_URL} target="_blank" rel="noreferrer" className="mt-3 inline-block text-sm font-semibold text-accent underline underline-offset-4">
+        <a
+          href={guideHref()}
+          onClick={() => markGuideOrigin("wizard")}
+          className="mt-3 inline-block text-sm font-semibold text-accent underline underline-offset-4"
+        >
           {t.guideLink}
         </a>
       </section>

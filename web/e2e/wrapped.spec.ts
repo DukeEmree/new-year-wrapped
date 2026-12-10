@@ -175,6 +175,62 @@ test.describe("browser builder (en)", () => {
   });
 });
 
+test.describe("export guide (en)", () => {
+  test("landing CTA opens the guide with all 5 sections and the request-first callout", async ({ page }) => {
+    const guards = attachGuards(page);
+    await page.goto("/");
+    await page.getByRole("link", { name: /Don't have your data yet/ }).click();
+    await expect(page).toHaveURL(/#\/guide$/);
+    await expect(page.getByRole("heading", { name: "How to get your data" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Request these first — they take time" })).toBeVisible();
+    for (const name of ["WhatsApp", "Instagram", "Reddit", "Google / YouTube", "Steam"]) {
+      await expect(page.getByRole("heading", { name, exact: true }), name).toBeVisible();
+    }
+    // Untouched deep link: unknown platform slug falls back to the guide top.
+    await page.goto("/#/guide/myspace");
+    await expect(page.getByRole("heading", { name: "How to get your data" })).toBeVisible();
+    await guards.assertClean();
+  });
+
+  test("wizard Files step: Instagram guide link, then Back preserves uploaded files", async ({ page }) => {
+    test.setTimeout(300_000);
+    const guards = attachGuards(page);
+    const fx = fixtures();
+
+    await page.goto("/#/create");
+    await page.locator('input[type="file"]').setInputFiles([fx.steamTxt]);
+    const fileRow = page.locator("li", { hasText: "steam-purchases.txt" });
+    await expect(fileRow.first()).toBeVisible({ timeout: 60_000 });
+
+    await page.getByRole("link", { name: "How do I get this? — Instagram" }).click();
+    await expect(page).toHaveURL(/#\/guide\/instagram$/);
+    await expect(page.getByRole("heading", { name: "Instagram", exact: true })).toBeVisible();
+    await expect(page.locator("#guide-instagram").getByText(/Tick what Wrapped reads/)).toBeVisible();
+
+    await page.getByRole("link", { name: "Back to the wizard" }).first().click();
+    await expect(page).toHaveURL(/#\/create$/);
+    await expect(page.getByRole("heading", { name: "Create your Wrapped" })).toBeVisible();
+    // The wizard stayed mounted-hidden on the detour: the file is still listed.
+    await expect(fileRow.first()).toBeVisible();
+
+    await guards.assertClean();
+  });
+});
+
+test.describe("export guide (tr)", () => {
+  test.use({ locale: "tr-TR" });
+
+  test("Turkish locale shows the Turkish guide heading", async ({ page }) => {
+    const guards = attachGuards(page);
+    await page.goto("/");
+    await page.getByRole("link", { name: /Verilerin henüz yok/ }).click();
+    await expect(page).toHaveURL(/#\/guide$/);
+    await expect(page.getByRole("heading", { name: "Verilerini nasıl alırsın?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Bunları önce iste — zaman alıyor" })).toBeVisible();
+    await guards.assertClean();
+  });
+});
+
 test.describe("landing (tr)", () => {
   test.use({ locale: "tr-TR" });
 

@@ -1,7 +1,8 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
+import { guideHref, markGuideOrigin } from "../guide/route";
 import { useI18n } from "../i18n/index";
-import { GUIDE_URL, REPO_URL } from "../links";
+import { REPO_URL } from "../links";
 import { hasBuild } from "../store/index";
 import { DeleteDialog } from "./DeleteDialog";
 import { LanguageSwitch } from "./LanguageSwitch";
@@ -67,6 +68,13 @@ export function Landing() {
             </a>
           )}
         </div>
+        <a
+          href={guideHref()}
+          onClick={() => markGuideOrigin("home")}
+          className="mt-5 inline-block rounded-full border border-paper/25 px-5 py-2.5 text-sm font-semibold transition-colors hover:bg-paper/10"
+        >
+          {t.landingGuideCta} →
+        </a>
       </motion.section>
 
       <motion.section {...fade(0.16)} className="mt-12 rounded-3xl border border-emerald-300/25 bg-emerald-400/10 p-6 sm:p-8" aria-label={t.privacyTitle}>
@@ -98,7 +106,7 @@ export function Landing() {
       </motion.section>
 
       <motion.footer {...fade(0.32)} className="mt-auto flex flex-wrap gap-x-6 gap-y-2 pt-14 pb-4 text-sm font-semibold">
-        <a href={GUIDE_URL} target="_blank" rel="noreferrer" className="text-accent underline underline-offset-4">
+        <a href={guideHref()} onClick={() => markGuideOrigin("home")} className="text-accent underline underline-offset-4">
           {t.guideLink}
         </a>
         <a href={REPO_URL} target="_blank" rel="noreferrer" className="text-accent underline underline-offset-4">

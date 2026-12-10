@@ -27,6 +27,144 @@ export const en = {
   platformSteam: "Steam purchases",
   guideLink: "How to export your data",
   repoLink: "View the project on GitHub",
+  landingGuideCta: "Don't have your data yet? See how to get it",
+  howDoIGetThis: "How do I get this?",
+
+  guideTitle: "How to get your data",
+  guideSubtitle:
+    "Everything happens on the platforms themselves — Wrapped only reads the exports afterwards, right here in your browser. You don't need to unzip anything: drop the files as-is into the wizard.",
+  guideRequestFirstTitle: "Request these first — they take time",
+  guideRequestFirstBody:
+    "Instagram, Google and Reddit prepare your download for you and send it later (minutes to days — Reddit can take up to about 30 days). Start those requests now; WhatsApp and Steam below are instant, so do them whenever.",
+  guideBackToWizard: "Back to the wizard",
+  guideBackHome: "Back to home",
+  guideHaveFilesCta: "I have my files — create my Wrapped",
+  guideContents: "Platforms on this page",
+  guideWhatYouGet: "What you'll get",
+  guideHowLong: "How long it takes",
+  guideDropTitle: "What to drop into the site",
+  guidePitfallsTitle: "Common pitfalls",
+  guideOfficialLink: "Open the official export page",
+  guideTechnicalLink: "Full technical guide (CLI)",
+  guideShowSteps: "Show steps",
+  guideHideSteps: "Hide steps",
+  guideRecommended: "RECOMMENDED",
+  guideOptional: "OPTIONAL",
+
+  guideWhatsappName: "WhatsApp",
+  guideWhatsappUnlocks:
+    "Message counts, active hours and streaks, top words and emojis — plus your top sent stickers and GIFs when you attach media.",
+  guideWhatsappTime: "Instant — a few taps per chat",
+  guideWhatsappTimeDetail: "No request and no waiting: the ZIP is created on your phone straight away.",
+  guideWhatsappStep1Title: "Open a chat",
+  guideWhatsappStep1Body:
+    "Open the chat or group you want included. WhatsApp exports one chat at a time, so you'll repeat this for every chat you want in your Wrapped.",
+  guideWhatsappStep2Title: "Open the export menu",
+  guideWhatsappStep2Body:
+    "Android: tap the three-dot menu → More → Export chat. iPhone (iOS): tap the contact or group name at the top → Export Chat.",
+  guideWhatsappStep3Title: "Choose “Attach Media”",
+  guideWhatsappStep3Body:
+    "Attach Media also counts your sent stickers. “Without Media” makes a smaller ZIP — message counts, hours, streaks, words and emojis still work either way.",
+  guideWhatsappStep4Title: "Drop the ZIPs into the wizard",
+  guideWhatsappStep4Body:
+    "Save each exported chat ZIP and drop them into the wizard's Files step. English and Turkish exports, in 12-hour or 24-hour clocks, are all supported.",
+  guideWhatsappDrop:
+    "Drop each chat ZIP as-is — don't unzip it. Export every chat you want included (one ZIP per chat), and choose Attach Media if you want your stickers counted.",
+  guideWhatsappPitfall1: "Without Media, your sent stickers can't be counted — choose Attach Media for the sticker slides.",
+  guideWhatsappPitfall2: "One export covers one chat or group only, so repeat it for each conversation you want included.",
+  guideWhatsappPitfall3: "Clearing or deleting a chat before exporting removes that history from the export — export first, tidy up later.",
+
+  guideInstagramName: "Instagram",
+  guideInstagramUnlocks:
+    "DM counts and timing, your likes, comments and story interactions, follower/following counts — plus search and upload counts if you include them.",
+  guideInstagramTime: "Usually minutes to a few hours — can take up to a couple of days",
+  guideInstagramTimeDetail:
+    "Meta prepares the download for you, then notifies you (and emails you a link). Request it first, while you do the instant exports.",
+  guideInstagramStep1Title: "Open Accounts Center",
+  guideInstagramStep1Body:
+    "In Instagram: Settings and activity → Accounts Center → Your information and permissions → Download your information.",
+  guideInstagramStep2Title: "Start a new download",
+  guideInstagramStep2Body:
+    "Tap “Download or transfer information” → select your Instagram account → “Some of your information”.",
+  guideInstagramStep3Title: "Tick what Wrapped reads",
+  guideInstagramStep3Body:
+    "Messages, Likes, Comments, Story interactions, and Followers and following. Optional extras: Recent searches, and Posts / Stories / Reels for your own upload counts.",
+  guideInstagramStep4Title: "Pick the date range and JSON",
+  guideInstagramStep4Body:
+    "Choose a date range covering your target year (or All time) and Format: JSON. HTML also works, but JSON is faster and cleaner.",
+  guideInstagramDrop:
+    "Drop the Meta “Download your information” ZIP as-is — no need to unzip it. JSON and HTML exports, in English or Turkish, are both detected automatically.",
+  guideInstagramPitfall1: "The download link expires after a few days — download the ZIP soon after Meta tells you it's ready, before it expires.",
+  guideInstagramPitfall2: "A date range that misses your target year leaves those slides empty — cover the year you want (or pick All time).",
+  guideInstagramPitfall3: "Skipped categories mean skipped slides — Messages and Likes are the core ones Wrapped reads.",
+
+  guideRedditName: "Reddit",
+  guideRedditUnlocks:
+    "Comment and post counts, top words and emojis from your comments, upvote/downvote patterns, subreddit counts and chat counts.",
+  guideRedditTime: "Can take up to about 30 days",
+  guideRedditTimeDetail: "This is the slowest request of the lot — send it first, before you even export WhatsApp or Steam.",
+  guideRedditStep1Title: "Open the data-request page",
+  guideRedditStep1Body:
+    "Visit reddit.com/settings/data-request (official link below), signed in to the account you want to wrap.",
+  guideRedditStep2Title: "Request your data",
+  guideRedditStep2Body:
+    "Submit the GDPR / general data request for the full date range, or at least the year you're wrapping.",
+  guideRedditStep3Title: "Wait, then download the ZIP",
+  guideRedditStep3Body:
+    "Reddit prepares a ZIP of CSVs — comments, posts, votes, chats, subscriptions and saved posts — and lets you know when it's ready to download.",
+  guideRedditDrop:
+    "Drop the GDPR ZIP as-is — the wizard reads the CSVs inside it, so you don't need to unzip or sort anything.",
+  guideRedditPitfall1: "It can take up to about 30 days — don't leave this request to the last minute.",
+  guideRedditPitfall2: "Request the full date range (or at least your target year) so the year you pick in the wizard is covered.",
+  guideRedditPitfall3: "A request only ever covers the account you're signed in as — check you're logged in as the right one.",
+
+  guideGoogleName: "Google / YouTube",
+  guideGoogleUnlocks:
+    "YouTube watch history and YouTube Music songs and artists, search counts, Play Store app opens — plus photo/video capture counts if you include Photos sidecars.",
+  guideGoogleTime: "Hours to days, depending on size",
+  guideGoogleTimeDetail:
+    "Google builds the archive in the background and emails you when it's ready — request it early, alongside Instagram and Reddit.",
+  guideGoogleStep1Title: "Open Takeout and deselect all",
+  guideGoogleStep1Body: "Visit takeout.google.com and click “Deselect all”, so you only pack what Wrapped actually reads.",
+  guideGoogleStep2Title: "Enable YouTube and YouTube Music",
+  guideGoogleStep2Body:
+    "Tick “YouTube and YouTube Music” → “All YouTube data included” → keep history and comments, and uncheck videos so the archive stays tiny.",
+  guideGoogleStep3Title: "Enable My Activity, in JSON",
+  guideGoogleStep3Body:
+    "Tick “My Activity” → “Multiple formats” → JSON is recommended (HTML also works). Inside My Activity, keep Search, Google Play Store and YouTube.",
+  guideGoogleStep4Title: "Google Photos is optional",
+  guideGoogleStep4Body:
+    "Photos is only needed for photo stats, and only its .json sidecars are read — the photo and video files themselves are never used. Deselect Photos to skip it, or to keep the ZIP small.",
+  guideGoogleStep5Title: "Create the export and download it",
+  guideGoogleStep5Body:
+    "Continue through the wizard, wait for Google's email, then download the ZIP(s). If Takeout split it into several ZIPs, drop all the parts into the wizard.",
+  guideGoogleDrop:
+    "Drop the Takeout ZIP(s) as-is — if it split into several ZIPs, drop every part, not just the first one. For Photos, the wizard only reads the .json sidecars inside.",
+  guideGooglePitfall1:
+    "Including Photos' actual media can make the ZIP gigabytes huge — only the .json sidecars are read, so deselect Photos unless you want Photos stats.",
+  guideGooglePitfall2:
+    "Forgot “history” under YouTube, or Search / Play Store under My Activity? Those slides will be empty — tick them before creating the export.",
+  guideGooglePitfall3: "Large Takeouts arrive as several ZIPs — download and drop all of them, so no part of your year is missing.",
+
+  guideSteamName: "Steam",
+  guideSteamUnlocks:
+    "Your purchases, gift purchases and refunds for the year — dates, games and DLC, and prices. Never your payment details.",
+  guideSteamTime: "Instant — about a minute",
+  guideSteamTimeDetail: "No request, no email, no waiting: your purchase history is already on the page — you just copy it.",
+  guideSteamStep1Title: "Open your purchase history",
+  guideSteamStep1Body: "Open Steam (desktop app or web) → click your username → Account details → View purchase history.",
+  guideSteamStep2Title: "Scroll until everything loads",
+  guideSteamStep2Body: "Scroll down until all purchases from your target year are loaded — Steam only loads more as you scroll.",
+  guideSteamStep3Title: "Copy the whole page",
+  guideSteamStep3Body: "Select all (Ctrl+A, or Cmd+A on Mac), then copy (Ctrl+C / Cmd+C).",
+  guideSteamStep4Title: "Paste it into the wizard",
+  guideSteamStep4Body:
+    "Paste the text into the Steam box in the wizard's Files step — or save it as a .txt file and drop that in. English and Turkish histories, and USD/EUR/GBP/TRY prices, are detected automatically.",
+  guideSteamDrop:
+    "Paste the purchase-history page text into the wizard's Steam box (select all + copy, as above), or drop a .txt file containing that text. There is no ZIP for Steam.",
+  guideSteamPitfall1: "If you don't scroll first, you only copy the purchases loaded so far — scroll until the whole year is on the page.",
+  guideSteamPitfall2: "Copy the entire page, not just one purchase — the wizard reads the full text you paste.",
+  guideSteamPitfall3: "Extra account pages aren't needed — the purchase-history text alone is enough, and payment details are never stored in your Wrapped.",
 
   deleteMyData: "Delete my data",
   deleteTitle: "Delete my data?",
