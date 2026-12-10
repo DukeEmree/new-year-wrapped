@@ -47,7 +47,7 @@ try {
   if (!markerExisted) rmSync(markerPath, { force: true });
 }
 
-await pyodide.loadPackage(["numpy", "pillow", "pyyaml"]);
+await pyodide.loadPackage(["numpy", "pillow", "pyyaml", "tzdata"]);
 
 // emoji is a plain PyPI wheel (not in the Pyodide lock file): unpack into
 // site-packages, same as the browser worker does.

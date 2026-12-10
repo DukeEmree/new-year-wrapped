@@ -3,7 +3,7 @@
 // Pinned sources — never "latest":
 //  - core runtime: github.com/pyodide/pyodide release 0.28.3,
 //    asset pyodide-core-0.28.3.tar.bz2 (also the source of pyodide-lock.json)
-//  - wheels (numpy / pillow / pyyaml): the exact files named in that release's
+//  - wheels (numpy / pillow / pyyaml / tzdata): the exact files named in that release's
 //    lock file, fetched from Pyodide's official CDN mirror and verified
 //    against the lock file's sha256 pins below. If the CDN copy is
 //    unavailable the script falls back to extracting the same wheels from
@@ -35,6 +35,7 @@ export const LOCK_WHEELS = [
   { name: "numpy", file: "numpy-2.2.5-cp313-cp313-pyodide_2025_0_wasm32.whl", sha256: "3db3c4f3e0448f4d62a85c262692f1260ccd8a91335442bd2442f21ffeddb558" },
   { name: "pillow", file: "pillow-11.3.0-cp313-cp313-pyodide_2025_0_wasm32.whl", sha256: "52984112ca668d60291a7868011a04d66baf526d27e5eaef0a8a16e7ef22ab6c" },
   { name: "pyyaml", file: "pyyaml-6.0.2-cp313-cp313-pyodide_2025_0_wasm32.whl", sha256: "02c517acb78aa37b1ae95c964442f5f77ddf217ab8f76c1422fca52ffe4cb784" },
+  { name: "tzdata", file: "tzdata-2025.2-py2.py3-none-any.whl", sha256: "2106b3c5034e0c2ecc1c320f167a3c69f544493f113a3a6ca01df5b1d9fcf5d3" },
 ];
 
 export const EMOJI_WHEEL = {

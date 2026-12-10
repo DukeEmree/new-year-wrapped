@@ -115,7 +115,7 @@ async function initRuntime(id: number): Promise<void> {
     progress(id, "runtime", 0.25);
     // Wheels come from the shipped (filtered) pyodide-lock.json next to the
     // runtime — same origin only, nothing is fetched from a CDN at runtime.
-    await pyodide.loadPackage(["numpy", "pillow", "pyyaml"]);
+    await pyodide.loadPackage(["numpy", "pillow", "pyyaml", "tzdata"]);
     const purelib = String(pyodide.runPython("import sysconfig; sysconfig.get_paths()['purelib']"));
     const emojiBytes = await fetchBytes(`${base}${EMOJI_WHEEL}`, "emoji wheel");
     pyodide.unpackArchive(emojiBytes, "zip", { extractDir: purelib });
