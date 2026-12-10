@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { fill, useI18n } from "../i18n/index";
 import { downloadAllAsZip, renderSlidePng, saveBlob, slidePngFilename } from "../player/png";
 import type { Stats } from "../stats";
@@ -7,6 +7,32 @@ import type { SlideDef } from "../slides/registry";
 import { WORLDS, type World } from "../slides/world";
 
 const WORLD_LABEL: Record<World, string> = { notifications: "Notifications", wrapped: "Wrapped", passport: "Passport" };
+
+/**
+ * The video-export dialog (and with it @remotion/web-renderer + the encoders)
+ * loads lazily on first open, so the landing/player bundles stay lean.
+ */
+const VideoExportDialog = lazy(() => import("./VideoExportDialog").then((m) => ({ default: m.VideoExportDialog })));
+
+/** Phones/tablets: video export is disabled with an explanatory tooltip (see dialog). */
+function useLooksMobile(): boolean {
+  const [mobile, setMobile] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(pointer: coarse)");
+    const update = () => {
+      const small = Math.min(window.innerWidth, window.innerHeight) < 900 && Math.max(window.innerWidth, window.innerHeight) <= 1400;
+      setMobile(Boolean(mq.matches && small) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
+    };
+    update();
+    mq.addEventListener?.("change", update);
+    window.addEventListener("resize", update);
+    return () => {
+      mq.removeEventListener?.("change", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+  return mobile;
+}
 
 function downloadStats(stats: Stats): void {
   const blob = new Blob([JSON.stringify(stats, null, 2)], { type: "application/json" });
@@ -52,6 +78,8 @@ export function PlayerToolbar({
   currentIndex?: number;
 }) {
   const { t } = useI18n();
+  const mobile = useLooksMobile();
+  const [videoOpen, setVideoOpen] = useState(false);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [pngError, setPngError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -107,6 +135,7 @@ export function PlayerToolbar({
   const statusText = busy ? (busy.kind === "single" ? t.pngRendering : fill(t.pngAllProgress, { done: busy.done, total: busy.total })) : null;
 
   return (
+    <>
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
@@ -155,9 +184,14 @@ export function PlayerToolbar({
             {t.cancel}
           </button>
         )}
-        {/* Next phase: video export. Slot stays visible but disabled. */}
-        <button type="button" disabled aria-disabled="true" title={t.exportVideoSoon} className={`${btn} hidden cursor-not-allowed opacity-50 lg:block`}>
-          {t.exportVideoSoon}
+        <button
+          type="button"
+          onClick={() => setVideoOpen(true)}
+          disabled={busy !== null || mobile}
+          title={mobile ? t.videoUnsupported : t.exportVideo}
+          className={btn}
+        >
+          {t.exportVideo}
         </button>
         <button type="button" onClick={() => downloadStats(stats)} className={btn}>
           {t.downloadStats}
@@ -172,5 +206,12 @@ export function PlayerToolbar({
         </a>
       </div>
     </motion.div>
+    {/* Outside the animated toolbar: its transform would break the dialog's fixed positioning. */}
+    {videoOpen && (
+      <Suspense fallback={null}>
+        <VideoExportDialog stats={stats} world={theme} onClose={() => setVideoOpen(false)} />
+      </Suspense>
+    )}
+    </>
   );
 }

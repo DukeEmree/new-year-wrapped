@@ -1,7 +1,21 @@
 import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { BlobReader, ZipReader } from "@zip.js/zip.js";
 import { expect, test } from "@playwright/test";
-import { attachGuards, completeWizardToPlay, expectPngDimensions, FIXTURE_YEAR, fixtures, readTextFile, validateStatsJson } from "./helpers";
+import {
+  attachGuards,
+  audioFilesInDistMusic,
+  completeWizardToPlay,
+  expectedFastFilmDurationSec,
+  expectPngDimensions,
+  FIXTURE_YEAR,
+  fixtures,
+  parseMediaFile,
+  readTextFile,
+  synthClickWav,
+  validateStatsJson,
+} from "./helpers";
 
 /**
  * Full browser-builder flow on the production build (vite preview, CSP on):
@@ -228,6 +242,124 @@ test.describe("export guide (tr)", () => {
     await expect(page.getByRole("heading", { name: "Verilerini nasıl alırsın?" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Bunları önce iste — zaman alıyor" })).toBeVisible();
     await guards.assertClean();
+  });
+});
+
+test.describe("video export (demo)", () => {
+  async function openVideoDialog(page: import("@playwright/test").Page) {
+    await page.goto("/#/demo");
+    await page.getByRole("button", { name: "Start" }).waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Start" }).click();
+    await page.getByRole("button", { name: "Export video", exact: true }).click();
+    await expect(page.getByText("Export your film")).toBeVisible({ timeout: 60_000 });
+    await page.getByRole("radio", { name: /Fast cut/ }).click();
+    // Wait until codec probing finishes and Start is enabled (draft + the
+    // selected music mode are already the defaults unless changed before).
+    await expect(page.getByRole("button", { name: "Start rendering" })).toBeEnabled({ timeout: 180_000 });
+  }
+
+  test("draft fast film with the default track: MP4/WebM duration, 540x960, audio track", async ({ page }) => {
+    test.setTimeout(1_500_000);
+    const guards = attachGuards(page);
+    await openVideoDialog(page);
+
+    const expectedSec = await expectedFastFilmDurationSec("notifications");
+    const started = Date.now();
+    const downloadPromise = page.waitForEvent("download", { timeout: 1_200_000 });
+    await page.getByRole("button", { name: "Start rendering" }).click();
+    const download = await downloadPromise;
+    const renderSec = (Date.now() - started) / 1000;
+    console.log(`[video-e2e] draft fast + default track rendered in ${renderSec.toFixed(1)}s`);
+    test.info().annotations.push({ type: "renderSeconds", description: renderSec.toFixed(1) });
+
+    expect(download.suggestedFilename()).toMatch(/^wrapped-notifications-film-fast-draft\.(mp4|webm)$/);
+    const downloadPath = await download.path();
+    expect(downloadPath).toBeTruthy();
+    const buf = readFileSync(downloadPath as string);
+    expect(buf.length).toBeGreaterThan(100_000);
+    const media = parseMediaFile(buf);
+    console.log(`[video-e2e] container=${media.container} duration=${media.durationSec?.toFixed(2)}s expected=${expectedSec.toFixed(2)}s ${media.width}x${media.height} audio=${media.hasAudio}`);
+    expect(media.hasVideo).toBe(true);
+    expect(media.hasAudio).toBe(true);
+    expect(media.width).toBe(540);
+    expect(media.height).toBe(960);
+    expect(media.durationSec).not.toBeNull();
+    expect(Math.abs((media.durationSec as number) - expectedSec)).toBeLessThanOrEqual(0.2);
+
+    await guards.assertClean();
+  });
+
+  test("draft fast film with no music has no audio track", async ({ page }) => {
+    test.setTimeout(1_500_000);
+    const guards = attachGuards(page);
+    await page.goto("/#/demo");
+    await page.getByRole("button", { name: "Start" }).waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Start" }).click();
+    await page.getByRole("button", { name: "Export video", exact: true }).click();
+    await expect(page.getByText("Export your film")).toBeVisible({ timeout: 60_000 });
+    await page.getByRole("radio", { name: /Fast cut/ }).click();
+    await page.getByRole("radio", { name: /No music/ }).click();
+    await expect(page.getByRole("button", { name: "Start rendering" })).toBeEnabled({ timeout: 180_000 });
+
+    const expectedSec = await expectedFastFilmDurationSec("notifications");
+    const started = Date.now();
+    const downloadPromise = page.waitForEvent("download", { timeout: 1_200_000 });
+    await page.getByRole("button", { name: "Start rendering" }).click();
+    const download = await downloadPromise;
+    console.log(`[video-e2e] draft fast + no music rendered in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+    expect(download.suggestedFilename()).toMatch(/^wrapped-notifications-film-fast-draft\.(mp4|webm)$/);
+    const downloadPath = await download.path();
+    expect(downloadPath).toBeTruthy();
+    const media = parseMediaFile(readFileSync(downloadPath as string));
+    console.log(`[video-e2e] container=${media.container} duration=${media.durationSec?.toFixed(2)}s expected=${expectedSec.toFixed(2)}s ${media.width}x${media.height} audio=${media.hasAudio}`);
+    expect(media.hasVideo).toBe(true);
+    expect(media.hasAudio).toBe(false);
+    expect(media.width).toBe(540);
+    expect(media.height).toBe(960);
+    expect(media.durationSec).not.toBeNull();
+    expect(Math.abs((media.durationSec as number) - expectedSec)).toBeLessThanOrEqual(0.2);
+
+    await guards.assertClean();
+  });
+
+  test("own song: a generated 128 BPM click track is detected as 128 (±1) with first beat ≈0.37s", async ({ page }) => {
+    test.setTimeout(600_000);
+    const guards = attachGuards(page);
+    const wavPath = path.join(tmpdir(), `wrapped-click-128-${Date.now()}.wav`);
+    synthClickWav(wavPath, 128, 0.37, 16);
+
+    await page.goto("/#/demo");
+    await page.getByRole("button", { name: "Start" }).waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Start" }).click();
+    await page.getByRole("button", { name: "Export video", exact: true }).click();
+    await expect(page.getByText("Export your film")).toBeVisible({ timeout: 60_000 });
+    await page.getByRole("radio", { name: /Your own song/ }).click();
+    await page.locator("#video-song-input").setInputFiles(wavPath);
+
+    await expect
+      .poll(
+        async () => {
+          const v = Number.parseFloat(await page.locator("#video-bpm").inputValue().catch(() => ""));
+          return Number.isFinite(v) && Math.abs(v - 128) <= 1;
+        },
+        { timeout: 180_000 },
+      )
+      .toBe(true);
+    await expect
+      .poll(
+        async () => {
+          const v = Number.parseFloat(await page.locator("#video-first-beat").inputValue().catch(() => ""));
+          return Number.isFinite(v) && Math.abs(v - 0.37) <= 0.03;
+        },
+        { timeout: 60_000 },
+      )
+      .toBe(true);
+
+    await guards.assertClean();
+  });
+
+  test("production build ships no personal music from public/music/", async () => {
+    expect(audioFilesInDistMusic()).toEqual([]);
   });
 });
 

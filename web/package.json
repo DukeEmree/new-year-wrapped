@@ -23,6 +23,7 @@
     "@fontsource/inter": "^5.3.0",
     "@remotion/cli": "4.0.548",
     "@remotion/fonts": "4.0.548",
+    "@remotion/media": "4.0.548",
     "@remotion/media-utils": "4.0.548",
     "@remotion/player": "4.0.548",
     "@remotion/tailwind-v4": "4.0.548",

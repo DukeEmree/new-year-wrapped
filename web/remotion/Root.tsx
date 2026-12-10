@@ -5,7 +5,7 @@ import { FPS, HEIGHT, SLIDES, WIDTH, type SlideDef, type SlideProps } from "../s
 import { WORLDS } from "../src/slides/world";
 import { loadStats } from "../src/stats";
 import { Film, type FilmProps } from "../src/film/Film";
-import { FILM_SECTIONS, PROFILES, TEASER, filmDuration, sectionOf } from "../src/film/config";
+import { FILM_SECTIONS, PROFILES, TEASER, filmDuration, sectionOf, withBpm } from "../src/film/config";
 import { Teaser, TeaserFilm, type TeaserFilmProps, type TeaserProps } from "../src/film/Teaser";
 
 const metadataFor =
@@ -29,14 +29,16 @@ const teaserMetadata: CalculateMetadataFunction<TeaserProps> = async ({ props })
 const teaserFilmMetadata: CalculateMetadataFunction<TeaserFilmProps> = async (input) => {
   const film = await filmMetadata(input as Parameters<typeof filmMetadata>[0]);
   const props = film.props as FilmProps;
-  return { props, durationInFrames: TEASER.frames + filmDuration(props.ids, PROFILES[props.profile], true, false) };
+  return { props, durationInFrames: TEASER.frames + filmDuration(props.ids, withBpm(PROFILES[props.profile], props.bpm), true, false) };
 };
 
 const filmMetadata: CalculateMetadataFunction<FilmProps> = async ({ props }) => {
   const [stats] = await Promise.all([loadStats(staticFile("stats.json")), fontsReady]);
   const ids = SLIDES.filter((s) => s.available(stats) && s.shows(props.world) && (!props.section || sectionOf(s.id) === props.section)).map((s) => s.id);
-  const P = PROFILES[props.profile];
-  const music = !props.section && (await exists(P.music));
+  const P = withBpm(PROFILES[props.profile], props.bpm);
+  // A runtime musicSrc (blob:/absolute URL from the browser export) always counts as present;
+  // otherwise the CLI default file must exist under public/, exactly as before.
+  const music = !props.section && (props.musicSrc ? true : await exists(P.music));
   return { props: { ...props, stats, ids, music }, durationInFrames: Math.max(1, filmDuration(ids, P, !props.section)) };
 };
 

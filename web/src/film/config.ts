@@ -70,6 +70,16 @@ export const FAST: Profile = {
 
 export const PROFILES = { normal: FILM, fast: FAST } as const;
 
+/**
+ * Profile at a runtime BPM (browser video export: the user's song tempo).
+ * `undefined`/invalid BPM keeps the profile untouched, so the CLI film
+ * (which never passes a runtime BPM) renders exactly as before.
+ */
+export function withBpm(p: Profile, bpm?: number): Profile {
+  if (bpm === undefined || !Number.isFinite(bpm) || bpm <= 0 || bpm === p.bpm) return p;
+  return { ...p, bpm };
+}
+
 export const beats = (n: number, bpm = BPM) => (n * 60 * FPS) / bpm;
 export const frameAt = (b: number, bpm = BPM) => Math.round(beats(b, bpm));
 

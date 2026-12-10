@@ -1,5 +1,6 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import { rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
@@ -63,9 +64,25 @@ function stripCspInDev(): Plugin {
   };
 }
 
+/**
+ * `public/music/` holds the CLI user's own (copyrighted, personal) songs for
+ * `bun run film`. Vite copies the whole `public/` tree into `dist/`, which
+ * would ship those files on the public site — strip `dist/music/` after the
+ * build so personal audio can never be deployed. (Dev servers still serve
+ * `public/music/` locally, which is exactly where the CLI film reads them.)
+ */
+function excludePersonalMusic(): Plugin {
+  return {
+    name: "wrapped-exclude-personal-music",
+    closeBundle() {
+      rmSync(path.join(webDir, "dist", "music"), { recursive: true, force: true });
+    },
+  };
+}
+
 export default defineConfig({
   base: "./",
-  plugins: [stripCspInDev(), react(), tailwindcss(), wrappedPyPlugin()],
+  plugins: [stripCspInDev(), react(), tailwindcss(), wrappedPyPlugin(), excludePersonalMusic()],
   // shadcn / React Bits bileşenleri "@/..." ile içe aktarır (components.json)
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
 });

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -88,22 +88,49 @@ export type Guards = { assertClean: () => Promise<void> };
  *  - any request whose origin differs from the baseURL origin
  *    (blob:/data: URLs are browser-generated, not network requests)
  *  - failed requests
+ *
+ * Remotion's web renderer fires a fire-and-forget licensing ping to
+ * REMOTION_TELEMETRY after a video render. The CSP must refuse it: a
+ * blocked attempt (CSP violation / ERR_BLOCKED_BY_CSP / the library's
+ * "Failed to send usage event" log) is tolerated, but if such a request
+ * ever completes over the network the test fails.
  */
+const REMOTION_TELEMETRY = "https://www.remotion.pro/";
 export function attachGuards(page: Page, origin = "http://127.0.0.1:4173"): Guards {
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
   const externalRequests: string[] = [];
   const failedRequests: string[] = [];
   page.on("console", (msg) => {
-    if (msg.type() === "error") consoleErrors.push(msg.text());
+    if (msg.type() !== "error") return;
+    const text = msg.text();
+    if (text.includes("Failed to send usage event")) return;
+    // Chrome reports the CSP refusal with two different messages
+    // ("Connecting to … violates … has been blocked" / "Fetch API cannot load … Refused to connect …").
+    if (text.includes(REMOTION_TELEMETRY.replace(/\/$/, "")) && text.includes("Content Security Policy")) return;
+    consoleErrors.push(text);
   });
   page.on("pageerror", (err) => pageErrors.push(err.message));
   page.on("request", (req) => {
     const url = req.url();
     if (url.startsWith("blob:") || url.startsWith("data:") || url.startsWith("about:")) return;
+    if (url.startsWith(REMOTION_TELEMETRY)) return; // must be blocked: checked in requestfinished
     if (!url.startsWith(origin)) externalRequests.push(url);
   });
-  page.on("requestfailed", (req) => failedRequests.push(`${req.url()} ${req.failure()?.errorText ?? ""}`));
+  page.on("requestfinished", (req) => {
+    if (req.url().startsWith(REMOTION_TELEMETRY)) externalRequests.push(`${req.url()} (completed — CSP did not block it)`);
+  });
+  page.on("requestfailed", (req) => {
+    const url = req.url();
+    const errorText = req.failure()?.errorText ?? "";
+    // The film renderer's audio extractor streams the music file with
+    // range reads and aborts the ones it no longer needs — a same-origin
+    // ERR_ABORTED on the music URL is expected and harmless (the audio
+    // still lands in the output; the tests assert the track is present).
+    if (errorText.includes("ERR_ABORTED") && (url.includes("/music-default/") || url.startsWith("blob:"))) return;
+    if (url.startsWith(REMOTION_TELEMETRY)) return; // blocked by CSP, as intended
+    failedRequests.push(`${url} ${errorText}`);
+  });
   void page.addInitScript(() => {
     const w = window as unknown as { __e2eCsp: string[] };
     w.__e2eCsp = [];
@@ -114,7 +141,7 @@ export function attachGuards(page: Page, origin = "http://127.0.0.1:4173"): Guar
   return {
     async assertClean() {
       const cspAll = (await page.evaluate(() => (window as unknown as { __e2eCsp?: string[] }).__e2eCsp ?? []).catch(() => [])) as string[];
-      const csp = cspAll.filter((v) => !v.endsWith("|eval"));
+      const csp = cspAll.filter((v) => !v.endsWith("|eval") && !v.split("|")[1]?.startsWith(REMOTION_TELEMETRY));
       const problems = [
         consoleErrors.length ? `console errors:\n${consoleErrors.join("\n")}` : "",
         pageErrors.length ? `page errors:\n${pageErrors.join("\n")}` : "",
@@ -162,4 +189,265 @@ export async function completeWizardToPlay(page: Page): Promise<void> {
 
 export function readTextFile(filePath: string): string {
   return readFileSync(filePath, "utf8");
+}
+
+/**
+ * Expected duration (seconds) of the fast film for the demo stats in
+ * web/public/stats.json, computed with the app's own registry/config math
+ * (bun-bundled into a temp module, like validateStatsJson's fallback).
+ */
+export async function expectedFastFilmDurationSec(world = "notifications"): Promise<number> {
+  const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const stats = JSON.parse(readFileSync(path.join(webDir, "public", "stats.json"), "utf8")) as Record<string, unknown>;
+  const outDir = mkdtempSync(path.join(tmpdir(), "wrapped-e2e-filmplan-"));
+  const entry = path.join(outDir, "entry.ts");
+  const out = path.join(outDir, "plan.mjs");
+  writeFileSync(
+    entry,
+    [
+      `import { playableSlides } from ${JSON.stringify(path.join(webDir, "src", "slides", "registry.ts"))};`,
+      `import { filmDuration, FAST } from ${JSON.stringify(path.join(webDir, "src", "film", "config.ts"))};`,
+      `export function expectedFastDurationSec(stats, world) {`,
+      `  const ids = playableSlides(stats).filter((s) => s.shows(world)).map((s) => s.id);`,
+      `  return filmDuration(ids, FAST) / 30;`,
+      `}`,
+      "",
+    ].join("\n"),
+  );
+  execFileSync("bun", ["build", entry, "--target=node", "--format=esm", `--outfile=${out}`], { stdio: "pipe" });
+  const mod = (await import(out)) as { expectedFastDurationSec: (s: unknown, w: string) => number };
+  return mod.expectedFastDurationSec(stats, world);
+}
+
+export type ParsedMedia = {
+  container: "mp4" | "webm";
+  durationSec: number | null;
+  width: number | null;
+  height: number | null;
+  hasVideo: boolean;
+  hasAudio: boolean;
+};
+
+/** Parse an MP4's moov (mvhd timescale/duration, tkhd size, hdlr track types). */
+function parseMp4Movie(buf: Buffer): ParsedMedia {
+  type Box = { type: string; start: number; size: number; header: number };
+  const boxes = (start: number, end: number): Box[] => {
+    const out: Box[] = [];
+    let pos = start;
+    while (pos + 8 <= end) {
+      let size = buf.readUInt32BE(pos);
+      const type = buf.toString("ascii", pos + 4, pos + 8);
+      let header = 8;
+      if (size === 1) {
+        size = Number(buf.readBigUInt64BE(pos + 8));
+        header = 16;
+      } else if (size === 0) {
+        size = end - pos;
+      }
+      if (size < header) break;
+      out.push({ type, start: pos, size, header });
+      pos += size;
+    }
+    return out;
+  };
+  const moov = boxes(0, buf.length).find((b) => b.type === "moov");
+  if (!moov) throw new Error("MP4 has no moov box");
+  const inner = boxes(moov.start + moov.header, moov.start + moov.size);
+  let durationSec: number | null = null;
+  const mvhd = inner.find((b) => b.type === "mvhd");
+  if (mvhd) {
+    const p = mvhd.start + mvhd.header;
+    const version = buf[p];
+    if (version === 1) {
+      const timescale = buf.readUInt32BE(p + 4 + 16);
+      const duration = Number(buf.readBigUInt64BE(p + 4 + 20));
+      durationSec = timescale > 0 ? duration / timescale : null;
+    } else {
+      const timescale = buf.readUInt32BE(p + 4 + 8);
+      const duration = buf.readUInt32BE(p + 4 + 12);
+      durationSec = timescale > 0 ? duration / timescale : null;
+    }
+  }
+  let width: number | null = null;
+  let height: number | null = null;
+  let hasVideo = false;
+  let hasAudio = false;
+  for (const trak of inner.filter((b) => b.type === "trak")) {
+    const parts = boxes(trak.start + trak.header, trak.start + trak.size);
+    const tkhd = parts.find((b) => b.type === "tkhd");
+    if (tkhd) {
+      const end = tkhd.start + tkhd.size;
+      const w = buf.readUInt32BE(end - 8) / 65536;
+      const h = buf.readUInt32BE(end - 4) / 65536;
+      if (w > 0 && h > 0) {
+        width = w;
+        height = h;
+      }
+    }
+    const mdia = parts.find((b) => b.type === "mdia");
+    if (mdia) {
+      const mdiaParts = boxes(mdia.start + mdia.header, mdia.start + mdia.size);
+      const hdlr = mdiaParts.find((b) => b.type === "hdlr");
+      if (hdlr) {
+        const handler = buf.toString("ascii", hdlr.start + hdlr.header + 8, hdlr.start + hdlr.header + 12);
+        if (handler === "vide") hasVideo = true;
+        if (handler === "soun") hasAudio = true;
+      }
+    }
+  }
+  return { container: "mp4", durationSec, width, height, hasVideo, hasAudio };
+}
+
+/** Minimal EBML reader for WebM metadata (Info/Duration, Tracks/PixelWidth/Height, TrackType). */
+function parseWebmMovie(buf: Buffer): ParsedMedia {
+  const readId = (pos: number): { id: number; len: number } => {
+    const first = buf[pos];
+    const len = first & 0x80 ? 1 : first & 0x40 ? 2 : first & 0x20 ? 3 : first & 0x10 ? 4 : 1;
+    let id = 0;
+    for (let i = 0; i < len; i++) id = id * 256 + buf[pos + i];
+    return { id, len };
+  };
+  const readSize = (pos: number): { size: number; len: number } => {
+    const first = buf[pos];
+    let len = 1;
+    let mask = 0x80;
+    while (!(first & mask) && len <= 8) {
+      len++;
+      mask >>= 1;
+    }
+    let size = first & (0xff >> len);
+    for (let i = 1; i < len; i++) size = size * 256 + buf[pos + i];
+    return { size: size === (1 << (7 * len)) - 1 ? Number.MAX_SAFE_INTEGER : size, len };
+  };
+  type El = { id: number; start: number; end: number };
+  const children = (start: number, end: number): El[] => {
+    const out: El[] = [];
+    let pos = start;
+    while (pos < end) {
+      const { id, len } = readId(pos);
+      const { size, len: sizeLen } = readSize(pos + len);
+      const dataStart = pos + len + sizeLen;
+      out.push({ id, start: dataStart, end: Math.min(end, dataStart + size) });
+      pos = dataStart + size;
+    }
+    return out;
+  };
+  const uintAt = (el: El) => {
+    let v = 0;
+    for (let i = el.start; i < el.end; i++) v = v * 256 + buf[i];
+    return v;
+  };
+  const floatAt = (el: El) => (el.end - el.start === 8 ? buf.readDoubleBE(el.start) : buf.readFloatBE(el.start));
+
+  const top = children(0, buf.length);
+  const segment = top.find((b) => b.id === 0x18538067);
+  if (!segment) throw new Error("WebM has no Segment");
+  const parts = children(segment.start, segment.end);
+  let timestampScale = 1_000_000;
+  let durationUnits: number | null = null;
+  const info = parts.find((b) => b.id === 0x1549a966);
+  if (info) {
+    for (const el of children(info.start, info.end)) {
+      if (el.id === 0x2ad7b1) timestampScale = uintAt(el);
+      if (el.id === 0x4489) durationUnits = floatAt(el);
+    }
+  }
+  let width: number | null = null;
+  let height: number | null = null;
+  let hasVideo = false;
+  let hasAudio = false;
+  const tracks = parts.find((b) => b.id === 0x1654ae6b);
+  if (tracks) {
+    for (const entry of children(tracks.start, tracks.end).filter((b) => b.id === 0xae)) {
+      let trackType = 0;
+      let pixelW = 0;
+      let pixelH = 0;
+      for (const el of children(entry.start, entry.end)) {
+        if (el.id === 0x83) trackType = uintAt(el);
+        if (el.id === 0xe0) {
+          for (const v of children(el.start, el.end)) {
+            if (v.id === 0xb0) pixelW = uintAt(v);
+            if (v.id === 0xba) pixelH = uintAt(v);
+          }
+        }
+      }
+      if (trackType === 1) {
+        hasVideo = true;
+        width = pixelW || width;
+        height = pixelH || height;
+      }
+      if (trackType === 2) hasAudio = true;
+    }
+  }
+  return {
+    container: "webm",
+    durationSec: durationUnits === null ? null : (durationUnits * timestampScale) / 1e9,
+    width,
+    height,
+    hasVideo,
+    hasAudio,
+  };
+}
+
+/** Parse a downloaded film file: MP4 via its moov box, WebM via EBML metadata. */
+export function parseMediaFile(buf: Buffer): ParsedMedia {
+  if (buf.length >= 4 && buf.readUInt32BE(0) === 0x1a45dfa3) return parseWebmMovie(buf);
+  return parseMp4Movie(buf);
+}
+
+/** Write a synthetic click-track WAV (16-bit PCM) for the own-song e2e test. */
+export function synthClickWav(filePath: string, bpm: number, offsetSec = 0.37, durationSec = 16): void {
+  const sr = 44100;
+  const total = Math.floor(durationSec * sr);
+  const pcm = new Int16Array(total);
+  let seed = 1234567;
+  const rand = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+  for (let i = 0; i < total; i++) pcm[i] = Math.round((rand() * 2 - 1) * 0.02 * 32767);
+  const period = 60 / bpm;
+  for (let t = offsetSec; t < durationSec; t += period) {
+    const start = Math.floor(t * sr);
+    const len = Math.floor(0.025 * sr);
+    for (let i = 0; i < len && start + i < total; i++) {
+      const decay = Math.exp(-(i / sr) / 0.008);
+      const v = decay * (0.7 * Math.sin(2 * Math.PI * 1800 * (i / sr)) + 0.4 * (rand() * 2 - 1));
+      pcm[start + i] = Math.max(-32767, Math.min(32767, pcm[start + i] + Math.round(v * 0.8 * 32767)));
+    }
+  }
+  const dataSize = total * 2;
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0, "ascii");
+  header.writeUInt32LE(36 + dataSize, 4);
+  header.write("WAVE", 8, "ascii");
+  header.write("fmt ", 12, "ascii");
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(sr, 24);
+  header.writeUInt32LE(sr * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36, "ascii");
+  header.writeUInt32LE(dataSize, 40);
+  const body = Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+  writeFileSync(filePath, Buffer.concat([header, body]));
+}
+
+/** Recursively list audio files under `dist/music/` (must always be empty/absent). */
+export function audioFilesInDistMusic(): string[] {
+  const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const musicDir = path.join(webDir, "dist", "music");
+  if (!existsSync(musicDir)) return [];
+  const found: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(wav|mp3|m4a|ogg|flac|aac|opus)$/i.test(entry.name)) found.push(full);
+    }
+  };
+  walk(musicDir);
+  return found;
 }

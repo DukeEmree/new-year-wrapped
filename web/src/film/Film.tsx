@@ -3,14 +3,18 @@
  * frame-driven transitions locked to the beat grid.
  */
 import type { FC, ReactNode } from "react";
-import { AbsoluteFill, Audio, Easing, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Easing, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+// @remotion/media's <Audio> (not remotion's Html5Audio) is the one
+// @remotion/web-renderer supports for in-browser renders; it renders
+// identically in the CLI renderer, so the film works in both paths.
+import { Audio } from "@remotion/media";
 import { linearTiming, TransitionSeries } from "@remotion/transitions";
 import type { Stats } from "../stats";
 import { SLIDES } from "../slides/registry";
 import { formatNumber } from "../slides/utils";
 import { PaceContext, PlatformLabel, POSTER, SceneDelayContext, SECTION, WorldContext, type Section, type World } from "../slides/world";
 import { Intro, Outro } from "./Bookends";
-import { PROFILES, beats, cutBeatsBetween, frameAt, sectionOf, TEASER_SONG_BEAT, timeline, type Profile } from "./config";
+import { PROFILES, beats, cutBeatsBetween, frameAt, sectionOf, TEASER_SONG_BEAT, timeline, withBpm, type Profile } from "./config";
 import { FAST_CUTS, FAST_SECTION_CUTS, pageTurn, punch, SECTION_CUTS, whip } from "./transitions";
 
 type Cut = { kind: "within" | "section"; n: number };
@@ -55,13 +59,28 @@ export type FilmProps = {
   profile: keyof typeof PROFILES;
   length?: number;
   intro?: boolean;
+  /**
+   * Runtime tempo (browser video export). Omit to use the profile's constant
+   * BPM — the CLI path — so durations stay byte-for-byte identical.
+   */
+  bpm?: number;
+  /**
+   * Runtime music source URL: a `blob:` URL (the user's song, decoded and
+   * trimmed client-side), an absolute/`http(s):` URL, or a `staticFile` path.
+   * Omit (undefined) to use the profile's default `music/film.wav` file.
+   */
+  musicSrc?: string;
+  /** Frames trimmed from the start of the music source (user-song first beat). */
+  musicTrimFrames?: number;
 };
 
-export const Film: FC<FilmProps> = ({ stats, world, ids, music, section, profile, length, intro = true }) => {
+const isAbsoluteSrc = (src: string) => /^(blob:|data:|https?:|\/)/.test(src);
+
+export const Film: FC<FilmProps> = ({ stats, world, ids, music, section, profile, length, intro = true, bpm, musicSrc, musicTrimFrames }) => {
   const { durationInFrames: total } = useVideoConfig();
   const durationInFrames = length ?? total;
   if (!stats) return null;
-  const P = PROFILES[profile];
+  const P = withBpm(PROFILES[profile], bpm);
   const colorOf = (id: string) => {
     const s = id === "outro" ? "coda" : sectionOf(id);
     if (world === "wrapped") return P.id === "fast" ? POSTER[s].blobs[0] : POSTER[s].accent;
@@ -140,8 +159,8 @@ export const Film: FC<FilmProps> = ({ stats, world, ids, music, section, profile
       </PaceContext.Provider>
       {music && (
         <Audio
-          src={staticFile(P.music)}
-          trimBefore={songFrom}
+          src={musicSrc ? (isAbsoluteSrc(musicSrc) ? musicSrc : staticFile(musicSrc)) : staticFile(P.music)}
+          trimBefore={songFrom + (musicTrimFrames ?? 0)}
           volume={(f) =>
             P.musicVolume *
             interpolate(f, [0, P.pulse || songFrom ? 4 : 20, durationInFrames - 75, durationInFrames - 1], [0, 1, 1, 0], {

@@ -1,0 +1,258 @@
+import { describe, expect, test } from "bun:test";
+import { SLIDES } from "../slides/registry";
+import { BPM, FAST, FILM, filmDuration, withBpm } from "../film/config";
+import {
+  computeFilmPlan,
+  detectVideoOutput,
+  filmFilename,
+  looksMobile,
+  parseDefaultTrack,
+  renderFilmVideo,
+  type CanRenderFn,
+  type RenderFilmFn,
+} from "./video";
+import { encodePcm16Wav, encodeTrimmedWav } from "./userMusic";
+
+const demoLikeStats = (): never =>
+  ({
+    year: 2026,
+    overall: {
+      totals: { messages: 100, interactions: 5 },
+      hours: new Array(24).fill(1),
+      platforms: [{ name: "whatsapp", messages: 90, interactions: 3 }],
+      top_people: [],
+    },
+    whatsapp: null,
+    instagram: null,
+    reddit: null,
+    youtube: null,
+    google: null,
+    steam: null,
+    github: null,
+  }) as never;
+
+describe("detectVideoOutput (injected canRender)", () => {
+  test("prefers MP4/H.264/AAC when everything encodes", async () => {
+    const calls: unknown[] = [];
+    const canRender: CanRenderFn = async (args) => {
+      calls.push(args);
+      return { canRender: true, resolvedAudioCodec: args.audioCodec };
+    };
+    const pick = await detectVideoOutput({ hasAudio: true, draft: true, canRender });
+    expect(pick).toEqual({ container: "mp4", videoCodec: "h264", audioCodec: "aac", extension: "mp4" });
+    expect(calls).toHaveLength(1);
+  });
+
+  test("falls back to WebM/VP9/Opus when H.264 is missing (headless Chromium case)", async () => {
+    const canRender: CanRenderFn = async (args) => ({
+      canRender: args.container === "webm",
+      resolvedAudioCodec: args.audioCodec,
+    });
+    const pick = await detectVideoOutput({ hasAudio: true, draft: false, canRender });
+    expect(pick?.container).toBe("webm");
+    expect(pick?.videoCodec).toBe("vp9");
+    expect(pick?.extension).toBe("webm");
+  });
+
+  test("silent films probe without audio and return a null audio codec", async () => {
+    const canRender: CanRenderFn = async (args) => {
+      expect(args.muted).toBe(true);
+      expect(args.audioCodec).toBeNull();
+      return { canRender: args.videoCodec === "h264" };
+    };
+    const pick = await detectVideoOutput({ hasAudio: false, draft: true, canRender });
+    expect(pick?.audioCodec).toBeNull();
+    expect(pick?.extension).toBe("mp4");
+  });
+
+  test("uses the renderer's resolved audio codec (e.g. AAC fell back to MP3)", async () => {
+    const canRender: CanRenderFn = async (args) => ({
+      canRender: args.container === "mp4" && args.videoCodec === "h264",
+      resolvedAudioCodec: "mp3",
+    });
+    const pick = await detectVideoOutput({ hasAudio: true, draft: true, canRender });
+    expect(pick?.audioCodec).toBe("mp3");
+  });
+
+  test("returns null when nothing can encode", async () => {
+    const pick = await detectVideoOutput({ hasAudio: true, draft: true, canRender: async () => ({ canRender: false }) });
+    expect(pick).toBeNull();
+  });
+
+  test("survives a throwing probe", async () => {
+    const canRender: CanRenderFn = async (args) => {
+      if (args.container === "mp4") throw new Error("no WebCodecs");
+      return { canRender: true, resolvedAudioCodec: "opus" };
+    };
+    const pick = await detectVideoOutput({ hasAudio: true, draft: true, canRender });
+    expect(pick?.container).toBe("webm");
+  });
+});
+
+describe("looksMobile", () => {
+  test("phone UAs are mobile", () => {
+    expect(looksMobile({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) AppleWebKit" })).toBe(true);
+    expect(looksMobile({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8)" })).toBe(true);
+  });
+
+  test("desktop Chrome UA is not mobile, even with a coarse pointer at phone width", () => {
+    expect(
+      looksMobile({
+        userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36",
+        coarsePointer: false,
+        width: 1280,
+        height: 900,
+      }),
+    ).toBe(false);
+  });
+
+  test("small coarse-pointer screens count as mobile; large ones do not", () => {
+    expect(looksMobile({ userAgent: "Desktop", coarsePointer: true, width: 390, height: 844 })).toBe(true);
+    expect(looksMobile({ userAgent: "Desktop", coarsePointer: true, width: 1920, height: 1080 })).toBe(false);
+  });
+});
+
+describe("filmFilename / computeFilmPlan", () => {
+  test("filename shapes", () => {
+    expect(filmFilename("notifications", "normal", false, "mp4")).toBe("wrapped-notifications-film.mp4");
+    expect(filmFilename("wrapped", "fast", true, "mp4")).toBe("wrapped-wrapped-film-fast-draft.mp4");
+    expect(filmFilename("passport", "fast", false, "webm")).toBe("wrapped-passport-film-fast.webm");
+  });
+
+  test("plan duration follows the runtime bpm and matches config math", () => {
+    const stats = demoLikeStats();
+    const ids = SLIDES.filter((s) => s.available(stats) && s.shows("notifications")).map((s) => s.id);
+    const plan120 = computeFilmPlan(stats, "notifications", "fast", 120);
+    expect(plan120.ids).toEqual(ids);
+    expect(plan120.durationInFrames).toBe(filmDuration(ids, FAST));
+    const plan96 = computeFilmPlan(stats, "notifications", "fast", 96);
+    expect(plan96.durationInFrames).toBe(filmDuration(ids, withBpm(FAST, 96)));
+    expect(plan96.durationInFrames).toBeGreaterThan(plan120.durationInFrames);
+    expect(plan120.profile.bpm).toBe(120);
+    expect(BPM).toBe(120);
+    expect(FILM.bpm).toBe(120);
+  });
+});
+
+describe("renderFilmVideo (injected renderer)", () => {
+  test("passes composition, scale, codecs and input props through", async () => {
+    let seen: Parameters<RenderFilmFn>[0] | null = null;
+    const renderer: RenderFilmFn = async (args) => {
+      seen = args;
+      args.onProgress?.({ progress: 0.5 });
+      return { getBlob: async () => new Blob(["video"], { type: "video/mp4" }) };
+    };
+    const progress: number[] = [];
+    const blob = await renderFilmVideo({
+      stats: demoLikeStats(),
+      world: "wrapped",
+      profile: "fast",
+      draft: true,
+      bpm: 128,
+      hasAudio: true,
+      musicSrc: "blob:episode-1",
+      pick: { container: "mp4", videoCodec: "h264", audioCodec: "aac", extension: "mp4" },
+      onProgress: (p) => progress.push(p),
+      renderer,
+    });
+    expect(blob.type).toBe("video/mp4");
+    expect(progress).toEqual([0.5]);
+    const args = seen as unknown as Parameters<RenderFilmFn>[0];
+    expect(args.composition.width).toBe(1080);
+    expect(args.composition.height).toBe(1920);
+    expect(args.composition.id).toBe("wrapped-film-fast");
+    expect(args.scale).toBe(0.5);
+    expect(args.container).toBe("mp4");
+    expect(args.inputProps.bpm).toBe(128);
+    expect(args.inputProps.musicSrc).toBe("blob:episode-1");
+    expect(args.inputProps.music).toBe(true);
+    expect(Array.isArray(args.inputProps.ids)).toBe(true);
+  });
+
+  test("silent render sends music=false and a null audio codec", async () => {
+    let seen: Parameters<RenderFilmFn>[0] | null = null;
+    const renderer: RenderFilmFn = async (args) => {
+      seen = args;
+      return { getBlob: async () => new Blob(["v"]) };
+    };
+    await renderFilmVideo({
+      stats: demoLikeStats(),
+      world: "notifications",
+      profile: "normal",
+      draft: false,
+      bpm: BPM,
+      hasAudio: false,
+      pick: { container: "webm", videoCodec: "vp9", audioCodec: null, extension: "webm" },
+      renderer,
+    });
+    const args = seen as unknown as Parameters<RenderFilmFn>[0];
+    expect(args.inputProps.music).toBe(false);
+    expect(args.audioCodec).toBeNull();
+    expect(args.scale).toBe(1);
+  });
+});
+
+describe("parseDefaultTrack", () => {
+  test("accepts the generated metadata shape", () => {
+    const track = parseDefaultTrack({
+      file: "default.m4a",
+      bpm: 120,
+      firstBeat: 0,
+      durationSec: 240,
+      license: "CC0-1.0",
+      author: "Generated by wrapped (web/scripts/default-music.mjs)",
+    });
+    expect(track.file).toBe("default.m4a");
+    expect(track.bpm).toBe(120);
+    expect(track.firstBeat).toBe(0);
+    expect(track.durationSec).toBe(240);
+  });
+
+  test("rejects traversal, absolute URLs and out-of-range numbers", () => {
+    const base = { file: "default.m4a", bpm: 120, firstBeat: 0, durationSec: 240 };
+    expect(() => parseDefaultTrack({ ...base, file: "../secret.wav" })).toThrow();
+    expect(() => parseDefaultTrack({ ...base, file: "/etc/passwd" })).toThrow();
+    expect(() => parseDefaultTrack({ ...base, file: "https://evil.example/x.mp3" })).toThrow();
+    expect(() => parseDefaultTrack({ ...base, bpm: 0 })).toThrow();
+    expect(() => parseDefaultTrack({ ...base, bpm: 999 })).toThrow();
+    expect(() => parseDefaultTrack({ ...base, firstBeat: -1 })).toThrow();
+    expect(() => parseDefaultTrack(null)).toThrow();
+    expect(() => parseDefaultTrack("nope")).toThrow();
+  });
+});
+
+describe("encodePcm16Wav / encodeTrimmedWav", () => {
+  test("writes a valid WAV header and interleaved samples", () => {
+    const left = new Float32Array([0, 0.5, -0.5, 1]);
+    const right = new Float32Array([1, -1, 0.25, 0]);
+    const wav = encodePcm16Wav([left, right], 44100, 0, 4);
+    const view = new DataView(wav);
+    const text = (off: number, len: number) => String.fromCharCode(...new Uint8Array(wav, off, len));
+    expect(text(0, 4)).toBe("RIFF");
+    expect(text(8, 4)).toBe("WAVE");
+    expect(view.getUint32(24, true)).toBe(44100);
+    expect(view.getUint16(22, true)).toBe(2);
+    expect(view.getUint32(40, true)).toBe(4 * 2 * 2);
+    expect(view.getInt16(44, true)).toBe(0);
+    expect(view.getInt16(46, true)).toBe(32767);
+    expect(view.getInt16(48, true)).toBe(Math.round(0.5 * 32767));
+    expect(view.getInt16(50, true)).toBe(-32767);
+  });
+
+  test("trim starts at the requested sample and clamps at the end", async () => {
+    const channels = [new Float32Array([9, 9, 0.25, -0.25, 9]), new Float32Array([9, 9, -0.25, 0.25, 9])];
+    const fakeBuffer = {
+      sampleRate: 10,
+      numberOfChannels: 2,
+      length: 5,
+      getChannelData: (c: number) => channels[c],
+    };
+    const blob = encodeTrimmedWav(fakeBuffer as never, 0.2, 100);
+    const buf = await blob.arrayBuffer();
+    const view = new DataView(buf);
+    // 10 Hz: start at sample 2, only 3 frames remain of the 5-sample buffer.
+    expect(view.getUint32(40, true)).toBe(3 * 2 * 2);
+    expect(view.getInt16(44, true)).toBe(Math.round(0.25 * 32767));
+    expect(blob.type).toBe("audio/wav");
+  });
+});

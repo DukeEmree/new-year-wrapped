@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { SLIDES } from "../slides/registry";
-import { BPM, FAST, FILM, TEASER, beats, cutBeatsBetween, filmDuration, frameAt, sectionOf, TEASER_SONG_BEAT, timeline, type Profile } from "./config";
+import { BPM, FAST, FILM, TEASER, beats, cutBeatsBetween, filmDuration, frameAt, sectionOf, TEASER_SONG_BEAT, timeline, withBpm, type Profile } from "./config";
 
 const ids = SLIDES.map((s) => s.id);
 
@@ -58,6 +58,39 @@ test("film durations are valid and every scene exceeds its surrounding transitio
     const { scenes, cuts } = timeline(ids, p);
     scenes.forEach((s, i) => expect(s).toBeGreaterThan((cuts[i - 1] ?? 0) + (cuts[i] ?? 0)));
   }
+});
+
+test("runtime bpm rescales durations inversely (120 vs 96 vs 140)", () => {
+  const at120 = filmDuration(ids, FILM);
+  const at96 = filmDuration(ids, withBpm(FILM, 96));
+  const at140 = filmDuration(ids, withBpm(FILM, 140));
+  expect(at96).toBeGreaterThan(at120);
+  expect(at140).toBeLessThan(at120);
+  // Durations are beat counts converted at the tempo; only final-frame rounding differs.
+  expect(at96 / at120).toBeCloseTo(120 / 96, 2);
+  expect(at140 / at120).toBeCloseTo(120 / 140, 2);
+  expect(frameAt(20, 96)).toBe(Math.round((20 * 60 * 30) / 96));
+  expect(frameAt(20, 140)).toBe(Math.round((20 * 60 * 30) / 140));
+  // Fast profile too, and beat landings stay on integer beats at the runtime tempo.
+  const fast128 = withBpm(FAST, 128);
+  const { landings } = timeline(ids, fast128);
+  landings.forEach((b) => expect(Number.isInteger(b)).toBe(true));
+  expect(landings.slice(1).every((b) => b % 4 === 0)).toBe(true);
+});
+
+test("withBpm leaves defaults unchanged for undefined/invalid/current bpm", () => {
+  expect(withBpm(FILM)).toBe(FILM);
+  expect(withBpm(FILM, BPM)).toBe(FILM);
+  expect(withBpm(FAST, Number.NaN)).toBe(FAST);
+  expect(withBpm(FAST, 0)).toBe(FAST);
+  expect(FILM.bpm).toBe(120);
+  expect(FAST.bpm).toBe(120);
+  expect(FILM.music).toBe("music/film.wav");
+  expect(FAST.music).toBe("music/film-fast.wav");
+  const custom = withBpm(FILM, 90);
+  expect(custom.bpm).toBe(90);
+  expect(custom.music).toBe(FILM.music);
+  expect(custom.slideBeats).toBe(FILM.slideBeats);
 });
 
 test("section-only film omits bookends and handles empty input", () => {
