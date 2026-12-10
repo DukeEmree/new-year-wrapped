@@ -3,7 +3,8 @@
  * Accents sweep across like a highlighter stripe. No brand logos or trademarks are copied.
  */
 import type { CSSProperties, FC } from "react";
-import { AbsoluteFill, AnimatedImage, staticFile} from "remotion";
+import { AbsoluteFill, AnimatedImage } from "remotion";
+import { mediaSrc } from "../media";
 import { Count } from "../Count";
 import { Grainient } from "../fx/backgrounds";
 import { SplitChars } from "../fx/text";
@@ -220,7 +221,7 @@ const TileView: FC<{ tile: TilesProps["items"][number]; index: number }> = ({ ti
       <div className="grid h-[140px] w-full place-items-center">
         {"emoji" in tile && <span className="text-[110px] leading-none">{tile.emoji}</span>}
         {"word" in tile && <span className="max-w-full truncate text-[48px] font-black tracking-[-0.02em]">{tile.word}</span>}
-        {"image" in tile && <AnimatedImage src={staticFile(tile.image)} width={136} height={136} fit="contain" />}
+        {"image" in tile && <AnimatedImage src={mediaSrc(tile.image)} width={136} height={136} fit="contain" />}
       </div>
       <span className="text-[38px] font-extrabold" style={{ color: DIM, fontVariantNumeric: "tabular-nums" }}>
         {formatNumber(tile.count)}

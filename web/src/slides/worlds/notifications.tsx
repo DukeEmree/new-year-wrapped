@@ -4,7 +4,8 @@
  * Rankings arrive as a stacked notification group (highest rank lands last at the top).
  */
 import { createContext, useContext, type CSSProperties, type FC, type ReactNode } from "react";
-import { AbsoluteFill, AnimatedImage, staticFile } from "remotion";
+import { AbsoluteFill, AnimatedImage } from "remotion";
+import { mediaSrc } from "../media";
 import {
   siBrave,
   siGithub,
@@ -489,7 +490,7 @@ const TileView: FC<{ tile: TilesProps["items"][number]; index: number }> = ({ ti
       <div className="grid h-[136px] w-full place-items-center">
         {"emoji" in tile && <span className="text-[96px] leading-none">{tile.emoji}</span>}
         {"word" in tile && <span className="max-w-full truncate text-[44px] font-bold">{tile.word}</span>}
-        {"image" in tile && <AnimatedImage src={staticFile(tile.image)} width={128} height={128} fit="contain" />}
+        {"image" in tile && <AnimatedImage src={mediaSrc(tile.image)} width={128} height={128} fit="contain" />}
       </div>
       <span className="text-[34px] font-semibold" style={{ color: DIM, fontVariantNumeric: "tabular-nums" }}>
         {formatNumber(tile.count)}

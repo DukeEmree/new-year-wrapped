@@ -26,8 +26,7 @@ function rebuildWrappedZipSoon() {
   }, 150);
 }
 
-// Keeps web/public/py/wrapped.zip in sync with pipeline/wrapped (and the
-// dev stub while pipeline/wrapped/web.py is unmerged) during dev/build.
+// Keeps web/public/py/wrapped.zip in sync with pipeline/wrapped during dev/build.
 // Pyodide asset staging itself is done by scripts/prepare-engine.mjs,
 // which the dev/build package scripts run before Vite starts.
 function wrappedPyPlugin(): Plugin {
@@ -49,10 +48,26 @@ function wrappedPyPlugin(): Plugin {
   };
 }
 
+const CSP_META = /\s*<meta\s+http-equiv="Content-Security-Policy"[^>]*>/i;
+
+/**
+ * The CSP meta tag in index.html ships in production builds, but is stripped
+ * when Vite serves the page in dev — the dev client needs inline scripts and a
+ * websocket for HMR, which the production policy forbids.
+ */
+function stripCspInDev(): Plugin {
+  return {
+    name: "wrapped-strip-csp-in-dev",
+    transformIndexHtml(html, ctx) {
+      if (ctx.server) return html.replace(CSP_META, "");
+      return html;
+    },
+  };
+}
+
 export default defineConfig({
   base: "./",
-  plugins: [react(), tailwindcss(), wrappedPyPlugin()],
+  plugins: [stripCspInDev(), react(), tailwindcss(), wrappedPyPlugin()],
   // shadcn / React Bits bileşenleri "@/..." ile içe aktarır (components.json)
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
 });
-

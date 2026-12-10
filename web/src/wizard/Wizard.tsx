@@ -1,0 +1,178 @@
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { engine } from "../engine/index";
+import { useI18n } from "../i18n/index";
+import { saveBuild } from "../store/index";
+import { STEP_IDS, buildConfigFromState, canProceed, initialWizardState, wizardReducer } from "./reducer";
+import { FilesStep } from "./FilesStep";
+import { YearStep } from "./YearStep";
+import { LanguageStep } from "./LanguageStep";
+import { WhoStep } from "./WhoStep";
+import { PrivacyStep } from "./PrivacyStep";
+import { BuildStep } from "./BuildStep";
+
+const STEP_LABEL_KEYS = ["stepFiles", "stepYear", "stepLanguage", "stepWho", "stepPrivacy", "stepBuild"] as const;
+
+function errMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+export function Wizard() {
+  const { t } = useI18n();
+  const [state, dispatch] = useReducer(wizardReducer, undefined, () => initialWizardState());
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [whoLoading, setWhoLoading] = useState(false);
+  const [whoError, setWhoError] = useState<string | null>(null);
+  const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  const startRuntime = useCallback(() => {
+    engine
+      .init((p) => dispatch({ type: "RUNTIME_PROGRESS", progress: p }))
+      .then(() => dispatch({ type: "RUNTIME_READY" }))
+      .catch(() => dispatch({ type: "RUNTIME_ERROR" }));
+  }, []);
+
+  // Engine runtime starts loading in the background as soon as the wizard opens.
+  useEffect(() => {
+    startRuntime();
+  }, [startRuntime]);
+
+  const runScan = useCallback((files: File[]) => {
+    setScanError(null);
+    engine
+      .addFiles(files, (p) => dispatch({ type: "RUNTIME_PROGRESS", progress: p }))
+      .then((scan) => dispatch({ type: "SET_SCAN", scan }))
+      .catch((e: unknown) => setScanError(errMessage(e)));
+  }, []);
+
+  const addFiles = useCallback(
+    (newFiles: File[]) => {
+      const all = [...stateRef.current.files, ...newFiles];
+      dispatch({ type: "SET_FILES", files: all });
+      runScan(all);
+    },
+    [runScan],
+  );
+
+  const loadCandidates = useCallback(() => {
+    const s = stateRef.current;
+    setWhoLoading(true);
+    setWhoError(null);
+    engine
+      .candidates({ year: s.year, timezone: s.timezone })
+      .then((candidates) => dispatch({ type: "SET_CANDIDATES", candidates }))
+      .catch((e: unknown) => setWhoError(errMessage(e)))
+      .finally(() => setWhoLoading(false));
+  }, []);
+
+  useEffect(() => {
+    // Entering the step kicks off the async lookup; its loading flag is local UI state.
+    /* oxlint-disable-next-line react/set-state-in-effect -- async engine load started from an effect */
+    if (state.step === "who" && state.candidates === null && !whoLoading && !whoError) loadCandidates();
+  }, [state.step, state.candidates, whoLoading, whoError, loadCandidates]);
+
+  const runBuild = useCallback(() => {
+    const cfg = buildConfigFromState(stateRef.current);
+    dispatch({ type: "BUILD_RESET" });
+    engine
+      .build(cfg, (p) => dispatch({ type: "BUILD_PROGRESS", progress: p }))
+      .then(async (result) => {
+        await saveBuild({ result, config: cfg, savedAt: Date.now() });
+        dispatch({ type: "BUILD_DONE", warnings: result.warnings });
+      })
+      .catch((e: unknown) => dispatch({ type: "BUILD_ERROR", message: errMessage(e) }));
+  }, []);
+
+  const stepBody = (() => {
+    switch (state.step) {
+      case "files":
+        return (
+          <FilesStep
+            state={state}
+            dispatch={dispatch}
+            onFiles={addFiles}
+            onRetryRuntime={startRuntime}
+            scanError={scanError}
+            onRetryScan={() => runScan(stateRef.current.files)}
+          />
+        );
+      case "year":
+        return <YearStep state={state} dispatch={dispatch} />;
+      case "language":
+        return <LanguageStep state={state} dispatch={dispatch} />;
+      case "who":
+        return <WhoStep state={state} dispatch={dispatch} loading={whoLoading} error={whoError} onRetry={loadCandidates} />;
+      case "privacy":
+        return <PrivacyStep state={state} dispatch={dispatch} />;
+      case "build":
+        return <BuildStep state={state} onBuild={runBuild} />;
+    }
+  })();
+
+  const proceedable = canProceed(state);
+  const gateHint =
+    state.step === "files" && !proceedable ? t.filesNeedOne : state.step === "year" && !proceedable ? t.timezoneError : null;
+
+  return (
+    <main className="mx-auto min-h-dvh w-full max-w-3xl px-5 py-8 pb-16">
+      <header>
+        <a href="#/" className="text-sm font-semibold text-paper-dim hover:text-paper">
+          ← {t.brand}
+        </a>
+        <h1 className="mt-3 text-4xl font-extrabold tracking-[-0.02em]">{t.wizardTitle}</h1>
+        <p className="mt-2 text-paper-dim">{t.wizardSubtitle}</p>
+        <ol className="mt-6 flex flex-wrap gap-2" aria-label={t.progressLabel}>
+          {STEP_IDS.map((id, i) => {
+            const current = i === state.stepIndex;
+            const done = i < state.stepIndex;
+            return (
+              <li key={id}>
+                <button
+                  type="button"
+                  disabled={!done}
+                  aria-current={current ? "step" : undefined}
+                  onClick={() => dispatch({ type: "GOTO", stepIndex: i })}
+                  className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+                    current ? "bg-accent text-ink" : done ? "bg-paper/15 text-paper hover:bg-paper/25" : "bg-paper/5 text-paper-dim"
+                  }`}
+                >
+                  {i + 1}. {t[STEP_LABEL_KEYS[i]]}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </header>
+
+      <section className="mt-8">{stepBody}</section>
+
+      {state.step !== "build" && (
+        <footer className="mt-10 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => dispatch({ type: "BACK" })}
+            disabled={state.stepIndex === 0}
+            className="rounded-full bg-paper/10 px-6 py-3 font-semibold transition-colors hover:bg-paper/20 disabled:opacity-40"
+          >
+            {t.back}
+          </button>
+          <button
+            type="button"
+            onClick={() => dispatch({ type: "NEXT" })}
+            disabled={!proceedable}
+            className="rounded-full bg-accent px-6 py-3 font-semibold text-ink transition-transform enabled:hover:scale-[1.03] enabled:active:scale-[0.98] disabled:opacity-40"
+          >
+            {t.next}
+          </button>
+          {gateHint && (
+            <p role="alert" className="w-full text-sm font-semibold text-amber-200">
+              {gateHint}
+            </p>
+          )}
+        </footer>
+      )}
+    </main>
+  );
+}

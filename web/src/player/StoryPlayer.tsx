@@ -15,10 +15,12 @@ type Phase = "ready" | "playing" | "finished";
 
 const WORLD_LABEL: Record<World, string> = { notifications: "Notifications", wrapped: "Wrapped", passport: "Passport" };
 
-/** Read ?theme= from the URL; default to notifications */
+/** Read ?theme= from the URL (search, or the hash route's query e.g. #/play?theme=wrapped); default to notifications */
 function initialWorld(): World {
-  const t = new URLSearchParams(window.location.search).get("theme");
-  return isWorld(t) ? t : "notifications";
+  const fromSearch = new URLSearchParams(window.location.search).get("theme");
+  if (isWorld(fromSearch)) return fromSearch;
+  const fromHash = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("theme");
+  return isWorld(fromHash) ? fromHash : "notifications";
 }
 
 export function StoryPlayer({ stats, slides: all }: { stats: Stats; slides: SlideDef[] }) {
