@@ -1,6 +1,9 @@
 import { motion } from "motion/react";
-import { useI18n } from "../i18n/index";
+import { useRef, useState } from "react";
+import { fill, useI18n } from "../i18n/index";
+import { downloadAllAsZip, renderSlidePng, saveBlob, slidePngFilename } from "../player/png";
 import type { Stats } from "../stats";
+import type { SlideDef } from "../slides/registry";
 import { WORLDS, type World } from "../slides/world";
 
 const WORLD_LABEL: Record<World, string> = { notifications: "Notifications", wrapped: "Wrapped", passport: "Passport" };
@@ -15,10 +18,20 @@ function downloadStats(stats: Stats): void {
   URL.revokeObjectURL(url);
 }
 
+function errText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+type Busy = { kind: "single" } | { kind: "all"; done: number; total: number };
+
 /**
  * Small toolbar outside the Remotion composition (safe shell, motion allowed).
- * Theme switching mirrors the player's own switcher (also available on its
- * start/finish overlay) so themes stay reachable while slides play.
+ * Its theme switch stays reachable while slides play; the StoryPlayer's
+ * start/finish switcher shows the same state because App owns `world` and
+ * passes it down controlled — the two switchers cannot diverge.
+ *
+ * PNG downloads render client-side at each slide's settled frame; the
+ * "current" slide is the one the StoryPlayer reports via onIndexChange.
  */
 export function PlayerToolbar({
   stats,
@@ -26,61 +39,138 @@ export function PlayerToolbar({
   onDeleteRequest,
   world,
   onWorldChange,
+  slides,
+  currentIndex = 0,
 }: {
   stats: Stats;
   showDelete?: boolean;
   onDeleteRequest?: () => void;
   world?: World;
   onWorldChange?: (w: World) => void;
+  /** All playable slides (any theme); filtered to the current theme here. */
+  slides?: SlideDef[];
+  currentIndex?: number;
 }) {
   const { t } = useI18n();
+  const [busy, setBusy] = useState<Busy | null>(null);
+  const [pngError, setPngError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const btn =
-    "rounded-full bg-ink/70 px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap text-paper backdrop-blur-sm transition-colors hover:bg-ink/90";
+    "rounded-full bg-ink/70 px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap text-paper backdrop-blur-sm transition-colors hover:bg-ink/90 disabled:opacity-50";
+
+  const theme: World = world ?? "notifications";
+  const themeSlides = (slides ?? []).filter((s) => s.shows(theme));
+  const effectiveIndex = Math.min(currentIndex, Math.max(0, themeSlides.length - 1));
+  const currentSlide = themeSlides[effectiveIndex];
+
+  const runSingle = async () => {
+    if (!currentSlide || busy) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setPngError(null);
+    setBusy({ kind: "single" });
+    try {
+      const blob = await renderSlidePng({ stats, world: theme, slide: currentSlide, signal: controller.signal });
+      saveBlob(blob, slidePngFilename(theme, effectiveIndex + 1, currentSlide.id));
+    } catch (err) {
+      if (!controller.signal.aborted) setPngError(fill(t.pngError, { slide: currentSlide.id, error: errText(err) }));
+    } finally {
+      setBusy(null);
+      abortRef.current = null;
+    }
+  };
+
+  const runAll = async () => {
+    if (!themeSlides.length || busy) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setPngError(null);
+    setBusy({ kind: "all", done: 0, total: themeSlides.length });
+    try {
+      const { blob, failures } = await downloadAllAsZip({
+        stats,
+        world: theme,
+        slides: themeSlides,
+        signal: controller.signal,
+        onProgress: (done, total) => setBusy({ kind: "all", done, total }),
+      });
+      saveBlob(blob, `wrapped-${theme}.zip`);
+      if (failures.length) setPngError(fill(t.pngFailedSlides, { slides: failures.join(", ") }));
+    } catch (err) {
+      if (!controller.signal.aborted) setPngError(fill(t.pngError, { slide: themeSlides[0].id, error: errText(err) }));
+    } finally {
+      setBusy(null);
+      abortRef.current = null;
+    }
+  };
+
+  const statusText = busy ? (busy.kind === "single" ? t.pngRendering : fill(t.pngAllProgress, { done: busy.done, total: busy.total })) : null;
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-      className="fixed right-3 bottom-3 z-40 flex max-w-[calc(100vw-1.5rem)] flex-wrap items-center justify-end gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto"
+      className="fixed right-3 bottom-3 z-40 flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2"
       aria-label={t.themeLabel}
     >
-      {world && onWorldChange && (
-        <div className="hidden rounded-full bg-ink/70 p-1 backdrop-blur-sm sm:flex" role="radiogroup" aria-label={t.themeLabel}>
-          {WORLDS.map((w) => (
-            <button
-              key={w}
-              type="button"
-              role="radio"
-              aria-checked={world === w}
-              onClick={() => onWorldChange(w)}
-              className={`rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors ${
-                world === w ? "bg-paper text-ink" : "text-paper-dim hover:text-paper"
-              }`}
-            >
-              {WORLD_LABEL[w]}
-            </button>
-          ))}
+      {(statusText || pngError) && (
+        <div
+          role={pngError ? "alert" : "status"}
+          aria-live="polite"
+          className={`max-w-[min(90vw,28rem)] rounded-2xl px-3.5 py-2 text-[13px] font-semibold backdrop-blur-sm ${
+            pngError ? "bg-red-900/80 text-red-100" : "bg-ink/70 text-paper-dim"
+          }`}
+        >
+          {pngError ?? statusText}
         </div>
       )}
-      {/* Later phases: PNG stills + video export. Slots stay visible but disabled. */}
-      <button type="button" disabled aria-disabled="true" title={t.downloadPngSoon} className={`${btn} hidden cursor-not-allowed opacity-50 lg:block`}>
-        {t.downloadPngSoon}
-      </button>
-      <button type="button" disabled aria-disabled="true" title={t.exportVideoSoon} className={`${btn} hidden cursor-not-allowed opacity-50 lg:block`}>
-        {t.exportVideoSoon}
-      </button>
-      <button type="button" onClick={() => downloadStats(stats)} className={btn}>
-        {t.downloadStats}
-      </button>
-      {showDelete && onDeleteRequest && (
-        <button type="button" onClick={onDeleteRequest} className={`${btn} text-red-200 hover:bg-red-900/70`}>
-          {t.deleteMyData}
+      <div className="flex max-w-[calc(100vw-1.5rem)] flex-wrap items-center justify-end gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto">
+        {world && onWorldChange && (
+          <div className="hidden rounded-full bg-ink/70 p-1 backdrop-blur-sm sm:flex" role="radiogroup" aria-label={t.themeLabel}>
+            {WORLDS.map((w) => (
+              <button
+                key={w}
+                type="button"
+                role="radio"
+                aria-checked={world === w}
+                onClick={() => onWorldChange(w)}
+                className={`rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors ${
+                  world === w ? "bg-paper text-ink" : "text-paper-dim hover:text-paper"
+                }`}
+              >
+                {WORLD_LABEL[w]}
+              </button>
+            ))}
+          </div>
+        )}
+        <button type="button" onClick={runSingle} disabled={!currentSlide || busy !== null} className={btn}>
+          {t.downloadPng}
         </button>
-      )}
-      <a href="#/" className={btn}>
-        {t.home}
-      </a>
+        <button type="button" onClick={runAll} disabled={!themeSlides.length || busy !== null} className={btn}>
+          {t.downloadAllPng}
+        </button>
+        {busy && (
+          <button type="button" onClick={() => abortRef.current?.abort()} className={`${btn} text-red-200 hover:bg-red-900/70`}>
+            {t.cancel}
+          </button>
+        )}
+        {/* Next phase: video export. Slot stays visible but disabled. */}
+        <button type="button" disabled aria-disabled="true" title={t.exportVideoSoon} className={`${btn} hidden cursor-not-allowed opacity-50 lg:block`}>
+          {t.exportVideoSoon}
+        </button>
+        <button type="button" onClick={() => downloadStats(stats)} className={btn}>
+          {t.downloadStats}
+        </button>
+        {showDelete && onDeleteRequest && (
+          <button type="button" onClick={onDeleteRequest} className={`${btn} text-red-200 hover:bg-red-900/70`}>
+            {t.deleteMyData}
+          </button>
+        )}
+        <a href="#/" className={btn}>
+          {t.home}
+        </a>
+      </div>
     </motion.div>
   );
 }

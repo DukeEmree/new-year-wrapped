@@ -23,7 +23,21 @@ function initialWorld(): World {
   return isWorld(fromHash) ? fromHash : "notifications";
 }
 
-export function StoryPlayer({ stats, slides: all }: { stats: Stats; slides: SlideDef[] }) {
+export function StoryPlayer({
+  stats,
+  slides: all,
+  world: controlledWorld,
+  onWorldChange,
+  onIndexChange,
+}: {
+  stats: Stats;
+  slides: SlideDef[];
+  /** Controlled world (single source of truth lives in App/PlayerToolbar). Omit for standalone use. */
+  world?: World;
+  onWorldChange?: (w: World) => void;
+  /** Reports the current slide index (e.g. for the toolbar's PNG download). */
+  onIndexChange?: (index: number) => void;
+}) {
   const playerRef = useRef<PlayerRef>(null);
   const holdTimer = useRef<number | null>(null);
   const held = useRef(false);
@@ -31,10 +45,22 @@ export function StoryPlayer({ stats, slides: all }: { stats: Stats; slides: Slid
   const [index, setIndex] = useState(0);
   const [progress, setProgress] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [world, setWorld] = useState<World>(initialWorld);
+  const [internalWorld, setInternalWorld] = useState<World>(initialWorld);
+  const world = controlledWorld ?? internalWorld;
   const reduceMotion = useReducedMotion();
   const slides = useMemo(() => all.filter((s) => s.shows(world)), [all, world]);
   const slide = slides[Math.min(index, slides.length - 1)];
+
+  // Keep the index valid when a theme switch shrinks the slide list, and
+  // report the effective index so the outer toolbar tracks the player.
+  useEffect(() => {
+    /* oxlint-disable-next-line react/set-state-in-effect -- clamp the index when a theme switch shrinks the slide list */
+    if (slides.length > 0 && index > slides.length - 1) setIndex(slides.length - 1);
+  }, [index, slides.length]);
+  const effectiveIndex = Math.min(index, Math.max(0, slides.length - 1));
+  useEffect(() => {
+    onIndexChange?.(effectiveIndex);
+  }, [effectiveIndex, onIndexChange]);
 
   const go = useCallback(
     (dir: Direction) => {
@@ -68,7 +94,13 @@ export function StoryPlayer({ stats, slides: all }: { stats: Stats; slides: Slid
   }, [index, phase, go, slide.durationInFrames]);
 
   const chooseWorld = (w: World) => {
-    setWorld(w);
+    if (onWorldChange) {
+      // Controlled: App owns the world (and the ?theme= URL param) so the
+      // toolbar switcher and this start/finish switcher can never diverge.
+      onWorldChange(w);
+      return;
+    }
+    setInternalWorld(w);
     const url = new URL(window.location.href);
     url.searchParams.set("theme", w);
     window.history.replaceState(null, "", url);

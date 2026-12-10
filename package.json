@@ -17,6 +17,7 @@
     "test": "bun run test:pipeline && bun run test:web",
     "test:pipeline": "cd pipeline && uv run pytest",
     "test:web": "cd web && bun test",
+    "test:e2e": "cd web && bun run build && bun run test:e2e",
     "export": "cd web && node scripts/export.mjs ../out",
     "film": "cd web && node scripts/film.mjs ../out",
     "film:fast": "cd web && node scripts/film.mjs ../out --fast",

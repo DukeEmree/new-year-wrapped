@@ -5,10 +5,27 @@
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Your Year Wrapped</title>
-    <!-- Production CSP (stripped in Vite dev, where HMR needs inline scripts / websockets — see vite.config.ts). -->
+    <!--
+      Production CSP (stripped in Vite dev, where HMR needs inline scripts / websockets — see vite.config.ts).
+      Every source is same-origin or browser-generated; nothing is ever fetched from another origin:
+        default-src 'self'              fallback for anything not listed; keeps the site self-contained
+        script-src 'self' 'wasm-unsafe-eval'
+                                        bundled JS only; 'wasm-unsafe-eval' lets Pyodide instantiate its
+                                        self-hosted wasm (pyodide.asm.wasm) — no other eval is allowed
+        worker-src 'self' blob:         the Pyodide engine worker (bundled chunk) and any blob: workers
+                                        Remotion's web renderer spawns for PNG/video export
+        connect-src 'self' blob:        same-origin fetches (stats.json, pyodide assets, wheels,
+                                        py/wrapped.zip) plus blob: — Remotion's AnimatedImage fetch()es
+                                        the blob: URLs the media resolver hands it for stickers, and
+                                        the web renderer reads blob: media the same way
+        img-src 'self' blob: data:      slide images: same-origin files, sticker blob: URLs, data: URIs
+        media-src 'self' blob: data:    any GIF/video-slide media, same reasoning as img-src
+        style-src 'self' 'unsafe-inline'  bundled CSS; Remotion Player sets some inline styles
+        font-src 'self' data:           bundled @fontsource fonts (also reachable as data: URIs)
+    -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob:; img-src 'self' blob: data:; media-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
     />
     <meta name="theme-color" content="#12101c" />
   </head>

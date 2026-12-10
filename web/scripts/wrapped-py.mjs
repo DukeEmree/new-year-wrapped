@@ -1,11 +1,9 @@
 // Zip pipeline/wrapped/**/*.py into web/public/py/wrapped.zip (gitignored)
 // so the Pyodide worker can unpack the single source of Python truth.
 //
-// If pipeline/wrapped/web.py does not exist yet, the dev stub
-// web/src/engine/dev/stub_web.py is packaged as wrapped/web.py instead.
-// That selection is always logged (never silent). Setting
-// WRAPPED_REQUIRE_WEB_PY=1 makes a missing web.py a hard build failure —
-// CI flips this on once lane A merges; it is off by default for now.
+// pipeline/wrapped/web.py (the browser entry module) must exist: packaging
+// always uses the real module and hard-fails loudly if it is missing —
+// there is no dev-stub fallback.
 
 import { mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -14,7 +12,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(webDir, "..");
 const wrappedDir = path.join(repoRoot, "pipeline", "wrapped");
-const stubPath = path.join(webDir, "src", "engine", "dev", "stub_web.py");
 const outPath = path.join(webDir, "public", "py", "wrapped.zip");
 
 // --- minimal stored-ZIP writer (deterministic timestamps, no compression) ---
@@ -90,7 +87,7 @@ function collectPythonFiles() {
       if (name === "__pycache__") continue;
       const full = path.join(dir, name);
       if (statSync(full).isDirectory()) walk(full);
-      else if (name.endsWith(".py") && name !== "web.py") files.push(full);
+      else if (name.endsWith(".py")) files.push(full);
     }
   };
   walk(wrappedDir);
@@ -106,26 +103,15 @@ export function buildWrappedZip() {
       return false;
     }
   })();
-
-  let source;
-  if (webPyExists) {
-    source = "pipeline/wrapped/web.py";
-    console.log("[wrapped-py] using pipeline/wrapped/web.py");
-  } else if (process.env.WRAPPED_REQUIRE_WEB_PY === "1") {
-    throw new Error("[wrapped-py] pipeline/wrapped/web.py is missing and WRAPPED_REQUIRE_WEB_PY=1 — refusing to build with the dev stub");
-  } else {
-    source = "dev stub web/src/engine/dev/stub_web.py";
-    console.warn("[wrapped-py] WARNING pipeline/wrapped/web.py not found — packaging dev stub web/src/engine/dev/stub_web.py as wrapped/web.py (set WRAPPED_REQUIRE_WEB_PY=1 to fail instead)");
+  if (!webPyExists) {
+    throw new Error("[wrapped-py] pipeline/wrapped/web.py is missing — refusing to build wrapped.zip without the real browser entry module");
   }
+  console.log("[wrapped-py] using pipeline/wrapped/web.py");
 
   const entries = collectPythonFiles().map((full) => ({
     name: `wrapped/${path.relative(wrappedDir, full).split(path.sep).join("/")}`,
     data: readFileSync(full),
   }));
-  entries.push({
-    name: "wrapped/web.py",
-    data: readFileSync(webPyExists ? realWebPy : stubPath),
-  });
   entries.sort((a, b) => a.name.localeCompare(b.name));
 
   mkdirSync(path.dirname(outPath), { recursive: true });
@@ -133,8 +119,8 @@ export function buildWrappedZip() {
   const tmp = `${outPath}.tmp`;
   writeFileSync(tmp, zip);
   renameSync(tmp, outPath);
-  console.log(`[wrapped-py] wrote web/public/py/wrapped.zip (${entries.length} entries, ${zip.length} bytes, web.py source: ${source})`);
-  return { outPath, entries: entries.length, bytes: zip.length, stub: !webPyExists };
+  console.log(`[wrapped-py] wrote web/public/py/wrapped.zip (${entries.length} entries, ${zip.length} bytes, web.py source: pipeline/wrapped/web.py)`);
+  return { outPath, entries: entries.length, bytes: zip.length };
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;

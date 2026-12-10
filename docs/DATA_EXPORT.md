@@ -34,6 +34,19 @@ Run `bun run check` (or `bun run check:json`) at any time to verify what the pip
 
 ---
 
+## Dropping files into the website
+
+On the [browser site](https://dukeemree.github.io/wrapped/) you can drop the exports below **as-is** (the wizard reads ZIP central directories in your browser — nothing is uploaded; see the per-platform sections for how to request each export):
+
+- **WhatsApp:** drop the exported “Export chat” `.zip` files (choose *Attach Media* so stickers count) — no need to unzip them.
+- **Instagram:** drop the Meta “Download your information” ZIP as-is (JSON format recommended).
+- **Reddit:** drop the GDPR data-request ZIP as-is.
+- **Google:** drop the Takeout ZIP(s) as-is (YouTube history, Search, Play Store; for Photos only the `.json` sidecars are read — the photo/video files themselves are never needed).
+- **Steam:** paste your purchase-history page text into the wizard’s textarea, or drop a `.txt` file containing it.
+- **GitHub:** not supported in the browser — use the local CLI (`data/github/…`) instead.
+
+---
+
 ## 1. WhatsApp
 
 ![WhatsApp export steps](assets/export-whatsapp.png)

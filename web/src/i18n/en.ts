@@ -36,7 +36,13 @@ export const en = {
   deleteConfirm: "Yes, delete everything",
 
   downloadStats: "Download stats.json",
-  downloadPngSoon: "Download PNG — soon",
+  downloadPng: "Download PNG",
+  downloadAllPng: "Download all (ZIP)",
+  pngRendering: "Rendering PNG…",
+  pngAllProgress: "{done} of {total} PNGs ready…",
+  pngError: "Could not render PNG ({slide}). {error}",
+  pngFailedSlides: "Some slides could not be rendered: {slides}",
+  cancel: "Cancel",
   exportVideoSoon: "Export video — soon",
   themeLabel: "Theme",
 

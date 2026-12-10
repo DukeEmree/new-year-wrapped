@@ -1,0 +1,189 @@
+import { readFileSync } from "node:fs";
+import { BlobReader, ZipReader } from "@zip.js/zip.js";
+import { expect, test } from "@playwright/test";
+import { attachGuards, completeWizardToPlay, expectPngDimensions, FIXTURE_YEAR, fixtures, readTextFile, validateStatsJson } from "./helpers";
+
+/**
+ * Full browser-builder flow on the production build (vite preview, CSP on):
+ * landing → create → upload lane-A fixtures → all platforms Ready →
+ * year/language/who/privacy → build → play (all 5 platforms) → navigate →
+ * stats.json (schema-valid, anonymized) → PNG (1080x1920, sticker slide) →
+ * Download-all ZIP → reload restores from IndexedDB → Delete my data.
+ */
+
+test.describe("browser builder (en)", () => {
+  test("full flow: upload fixtures, build, play, download, persist, delete", async ({ page }) => {
+    test.setTimeout(900_000);
+    const guards = attachGuards(page);
+    const fx = fixtures();
+
+    await page.goto("/");
+    await page.getByRole("link", { name: "Create your own" }).click();
+    await expect(page.getByRole("heading", { name: "Create your Wrapped" })).toBeVisible();
+
+    // Upload every fixture file (both WhatsApp chat ZIPs + IG/Reddit/Google + Steam txt).
+    await page.locator('input[type="file"]').setInputFiles([...fx.whatsappZips, fx.instagramZip, fx.redditZip, fx.googleZip, fx.steamTxt]);
+    await expect(page.getByText("Browser builder ready.")).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByText("Ready", { exact: true })).toHaveCount(5, { timeout: 180_000 });
+
+    await completeWizardToPlay(page);
+    await expect(page).toHaveURL(/#\/play/);
+    await expect(page.getByText(`${FIXTURE_YEAR}`, { exact: false }).first()).toBeVisible();
+
+    // Navigate a few slides (start overlay -> playing).
+    await page.getByRole("button", { name: "Start" }).click();
+    const slideStatus = page.locator('[aria-label^="Slide "]');
+    await expect(slideStatus).toHaveAttribute("aria-label", /^Slide 1 of \d+\./);
+    const totalText = await slideStatus.getAttribute("aria-label");
+    const total = Number(/Slide 1 of (\d+)\./.exec(totalText ?? "")?.[1] ?? 0);
+    // Fixture build yields 21 notification slides incl. wa-media + steam-purchases.
+    expect(total).toBe(21);
+
+    // Move to the WhatsApp media (sticker) slide: index 7 of 21 in fixture order.
+    for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+    await expect(slideStatus).toHaveAttribute("aria-label", "Slide 7 of 21. Tap right for next, left for back, hold to pause.");
+    await page.waitForTimeout(500);
+
+    // Download PNG of the current (sticker) slide.
+    const pngDownloadPromise = page.waitForEvent("download", { timeout: 180_000 });
+    await page.getByRole("button", { name: "Download PNG" }).click();
+    const pngDownload = await pngDownloadPromise;
+    expect(pngDownload.suggestedFilename()).toBe("wrapped-notifications-07-wa-media.png");
+    const pngPath = await pngDownload.path();
+    expect(pngPath).toBeTruthy();
+    const pngBuf = readFileSync(pngPath as string);
+    expectPngDimensions(pngBuf);
+    expect(pngBuf.length).toBeGreaterThan(10_000);
+
+    // Download stats.json: schema-valid, all 5 web platforms, no fixture contact names (anonymized).
+    const statsDownloadPromise = page.waitForEvent("download", { timeout: 60_000 });
+    await page.getByRole("button", { name: "Download stats.json" }).click();
+    const statsDownload = await statsDownloadPromise;
+    expect(statsDownload.suggestedFilename()).toBe("stats.json");
+    const statsPath = await statsDownload.path();
+    expect(statsPath).toBeTruthy();
+    const statsText = readFileSync(statsPath as string, "utf8");
+    const stats = await validateStatsJson(statsText);
+    for (const section of ["whatsapp", "instagram", "reddit", "steam"]) {
+      expect(stats[section], section).not.toBeNull();
+    }
+    expect(stats.youtube !== null || stats.google !== null).toBe(true);
+    expect(stats.github).toBeNull();
+    for (const name of ["Sam Sample", "Jamie Example", "Alex Example", "Taylor Sample", "Sample Team", "SampleCats", "SampleBooks", "alex_example"]) {
+      expect(statsText, `anonymized stats must not contain ${name}`).not.toContain(name);
+    }
+
+    // Download all slides as ZIP (exercises every slide incl. blob-sticker media).
+    const zipDownloadPromise = page.waitForEvent("download", { timeout: 600_000 });
+    await page.getByRole("button", { name: "Download all (ZIP)" }).click();
+    const zipDownload = await zipDownloadPromise;
+    expect(zipDownload.suggestedFilename()).toBe("wrapped-notifications.zip");
+    const zipPath = await zipDownload.path();
+    expect(zipPath).toBeTruthy();
+    const zipBuf = readFileSync(zipPath as string);
+    const reader = new ZipReader(new BlobReader(new Blob([zipBuf], { type: "application/zip" })));
+    const entries = (await reader.getEntries()).filter((e) => !e.directory).map((e) => e.filename);
+    await reader.close();
+    expect(entries).toHaveLength(21);
+    expect(entries).toContain("wrapped-notifications-07-wa-media.png");
+    expect(entries).toContain("wrapped-notifications-19-steam-purchases.png");
+
+    // Reload: #/play restores the build from IndexedDB.
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Start" })).toBeVisible({ timeout: 60_000 });
+
+    // Delete my data -> landing, IndexedDB empty, #/play redirects to #/create.
+    await page.getByRole("button", { name: "Delete my data" }).click();
+    await page.getByRole("button", { name: "Yes, delete everything" }).click();
+    await expect(page.getByRole("heading", { name: "Your year, wrapped." })).toBeVisible({ timeout: 60_000 });
+    const idbCount = await page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open("wrapped", 1);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      if (!db.objectStoreNames.contains("builds")) return 0;
+      const tx = db.transaction("builds", "readonly");
+      const keys = await new Promise<unknown[]>((resolve, reject) => {
+        const r = tx.objectStore("builds").getAllKeys();
+        r.onsuccess = () => resolve(r.result as unknown[]);
+        r.onerror = () => reject(r.error);
+      });
+      db.close();
+      return keys.length;
+    });
+    expect(idbCount).toBe(0);
+
+    await page.goto("/#/play");
+    await expect(page.getByRole("heading", { name: "Create your Wrapped" })).toBeVisible({ timeout: 60_000 });
+    expect(page.url()).toContain("#/create");
+
+    await guards.assertClean();
+  });
+
+  test("steam paste variant: paste purchase history via textarea", async ({ page }) => {
+    test.setTimeout(600_000);
+    const guards = attachGuards(page);
+    const fx = fixtures();
+
+    await page.goto("/#/create");
+    // Upload everything EXCEPT steam, then paste the Steam text.
+    await page.locator('input[type="file"]').setInputFiles([...fx.whatsappZips, fx.instagramZip, fx.redditZip, fx.googleZip]);
+    await expect(page.getByText("Browser builder ready.")).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByText("Ready", { exact: true })).toHaveCount(4, { timeout: 180_000 });
+
+    await page.getByPlaceholder(/Paste Steam purchase history/).fill(readTextFile(fx.steamTxt));
+    await page.getByRole("button", { name: "Use pasted text" }).click();
+    await expect(page.getByText("Ready", { exact: true })).toHaveCount(5, { timeout: 180_000 });
+
+    await completeWizardToPlay(page);
+    await expect(page).toHaveURL(/#\/play/);
+
+    const statsDownloadPromise = page.waitForEvent("download", { timeout: 60_000 });
+    await page.getByRole("button", { name: "Download stats.json" }).click();
+    const statsDownload = await statsDownloadPromise;
+    const statsPath = await statsDownload.path();
+    expect(statsPath).toBeTruthy();
+    const stats = await validateStatsJson(readFileSync(statsPath as string, "utf8"));
+    expect(stats.steam).not.toBeNull();
+    expect(stats.whatsapp).not.toBeNull();
+
+    await guards.assertClean();
+  });
+
+  test("#/demo loads, plays, and downloads a PNG", async ({ page }) => {
+    test.setTimeout(300_000);
+    const guards = attachGuards(page);
+    await page.goto("/#/demo");
+    await page.getByRole("button", { name: "Start" }).waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Start" }).click();
+    const slideStatus = page.locator('[aria-label^="Slide "]');
+    await expect(slideStatus).toHaveAttribute("aria-label", /^Slide 1 of \d+\./);
+    await page.keyboard.press("ArrowRight");
+    await expect(slideStatus).toHaveAttribute("aria-label", /^Slide 2 of \d+\./);
+    await page.waitForTimeout(500);
+
+    const pngDownloadPromise = page.waitForEvent("download", { timeout: 180_000 });
+    await page.getByRole("button", { name: "Download PNG" }).click();
+    const pngDownload = await pngDownloadPromise;
+    expect(pngDownload.suggestedFilename()).toBe("wrapped-notifications-02-platforms.png");
+    const pngPath = await pngDownload.path();
+    expect(pngPath).toBeTruthy();
+    expectPngDimensions(readFileSync(pngPath as string));
+
+    await guards.assertClean();
+  });
+});
+
+test.describe("landing (tr)", () => {
+  test.use({ locale: "tr-TR" });
+
+  test("Turkish locale shows Turkish copy", async ({ page }) => {
+    const guards = attachGuards(page);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Senin yılın, paketlendi." })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Kendinkini oluştur" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Demoyu izle" })).toBeVisible();
+    await guards.assertClean();
+  });
+});

@@ -10,7 +10,6 @@ import { buildWrappedZip } from "./scripts/wrapped-py.mjs";
 
 const webDir = fileURLToPath(new URL(".", import.meta.url));
 const pythonDir = path.join(webDir, "..", "pipeline", "wrapped");
-const stubPath = path.join(webDir, "src", "engine", "dev", "stub_web.py");
 
 let scheduled = false;
 function rebuildWrappedZipSoon() {
@@ -37,10 +36,9 @@ function wrappedPyPlugin(): Plugin {
     },
     configureServer(server) {
       server.watcher.add(pythonDir);
-      server.watcher.add(stubPath);
       server.watcher.on("change", (file) => {
         const normalized = file.split(path.sep).join("/");
-        if ((normalized.startsWith(pythonDir.split(path.sep).join("/")) || file === stubPath) && file.endsWith(".py")) {
+        if (normalized.startsWith(pythonDir.split(path.sep).join("/")) && file.endsWith(".py")) {
           rebuildWrappedZipSoon();
         }
       });

@@ -88,3 +88,17 @@ When a user asks you to build their Wrapped, follow these steps in order:
 1. Create `web/src/slides/worlds/<name>.tsx` exporting all 12 `Kit` components (`kit.tsx`).
 2. Register the world in `WORLDS` (`web/src/slides/world.tsx`), `KITS` (`web/src/slides/kit.tsx`), and `WORLD_LABEL` (`web/src/player/StoryPlayer.tsx`).
 3. Verify with `bun run build` and `node web/scripts/stills.mjs out/review <name>-opening`.
+
+---
+
+## 5. Web builder (browser app)
+
+The same `pipeline/wrapped` Python also runs **in the browser** on the public site (`#/` landing, `#/demo`, `#/create` wizard, `#/play` restore from IndexedDB). The CLI flow above is unchanged; the browser is an additional front end over the identical builders.
+
+- **Contract (single source of truth):** `web/src/engine/types.ts` defines `Engine`, `ScanResult`, `Candidates`, `BuildConfig`, `Progress`, `BuildResult`. Do not change these shapes without updating every side together (`pipeline/wrapped/web.py`, `web/src/engine/worker.ts`/`client.ts`, and the UI). GitHub is CLI-only in the browser build (no building, no `people` merge).
+- **Python entry module:** `pipeline/wrapped/web.py` exposes JSON-in/JSON-out `scan` / `candidates` / `build` strings (progress via callback). `build` runs the shared `wrapped/build_core.py` with `include_github=False` and writes sticker media under the output dir.
+- **Engine wiring:** `web/src/engine/index.ts` returns the real worker-backed engine (`client.ts` → `worker.ts`) by default; `?mock=1` forces the mock (`mock.ts`, tests/UI dev only). The worker loads self-hosted Pyodide from `web/public/pyodide/` (staged + sha256-verified by `web/scripts/pyodide-assets.mjs`; **never a CDN**) and unpacks `py/wrapped.zip`, which `web/scripts/wrapped-py.mjs` builds automatically from `pipeline/wrapped/**/*.py` — there is no hand-maintained copy, and a missing `web.py` is a hard build failure.
+- **Virtual `/data` layout:** mirrors the CLI `data/` layout. WhatsApp chat ZIPs are mounted as-is (WORKERFS, read lazily — never copied into Wasm memory); Instagram/Reddit/Takeout ZIPs are expanded with real text-entry content (`.json/.html/.htm/.csv/.txt`) and empty placeholder files for other media (builders only count those by path). Steam is a pasted/uploaded `.txt`. Python writes outputs under `/out`.
+- **Privacy & network rules:** no external runtime requests, ever (CSP in `web/index.html`: `connect-src 'self' blob:` — `blob:` exists because Remotion’s `AnimatedImage` `fetch()`es sticker blob URLs; see the comment there for every directive). Raw exports are never persisted; only finished stats + sticker media go to IndexedDB (`web/src/store/`), with a visible **Delete my data** path. Never log raw names/content from the worker or wizard.
+- **Exports in the browser:** PNG stills use `@remotion/web-renderer` at each slide’s settled (final) frame — the same frame `web/scripts/stills.mjs`/`export.mjs` use — via `web/src/player/png.ts`; video export is deliberately not a browser feature yet.
+- **Verify:** `cd web && bun run smoke:pyodide` (real `web.py` on lane-A fixtures under Node Pyodide) and `bun run test:e2e` from the repo root (Playwright against the production `vite preview` build, so the CSP is active).

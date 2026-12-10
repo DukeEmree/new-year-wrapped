@@ -52,7 +52,12 @@ function useHashRoute(): Route {
   return route;
 }
 
-/** StoryPlayer + non-intrusive toolbar; theme switches remount the player at the new world. */
+/**
+ * StoryPlayer + non-intrusive toolbar. `world` state here is the single
+ * source of truth for the current theme: it drives both the toolbar's
+ * theme switch and the StoryPlayer's start/finish switcher (passed down
+ * as a controlled prop), and it is mirrored to the ?theme= URL param.
+ */
 function PlayerWithToolbar({
   stats,
   showDelete = false,
@@ -63,6 +68,7 @@ function PlayerWithToolbar({
   onDeleted?: () => void;
 }) {
   const [world, setWorld] = useState<World>(() => themeFromUrl());
+  const [currentIndex, setCurrentIndex] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const slides = playableSlides(stats);
 
@@ -82,13 +88,15 @@ function PlayerWithToolbar({
   if (slides.length === 0) return null;
   return (
     <>
-      <StoryPlayer key={world} stats={stats} slides={slides} />
+      <StoryPlayer stats={stats} slides={slides} world={world} onWorldChange={chooseWorld} onIndexChange={setCurrentIndex} />
       <PlayerToolbar
         stats={stats}
         showDelete={showDelete}
         onDeleteRequest={showDelete ? () => setConfirming(true) : undefined}
         world={world}
         onWorldChange={chooseWorld}
+        slides={slides}
+        currentIndex={currentIndex}
       />
       <DeleteDialog
         open={confirming}

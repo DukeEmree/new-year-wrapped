@@ -1,8 +1,11 @@
-name: Deploy Live Demo to GitHub Pages
+name: Deploy Wrapped site to GitHub Pages
 
+# File name kept as deploy-demo.yml (recommended by GitHub) — renaming it
+# would not break Pages, but there is no reason to churn it.
 on:
   push:
     branches: ["main"]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -11,7 +14,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: "pages"
+  group: "pages-${{ github.ref }}"
   cancel-in-progress: true
 
 jobs:
@@ -27,6 +30,10 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
 
+      - name: Install Python dependencies
+        working-directory: pipeline
+        run: uv sync
+
       - name: Generate synthetic demo dataset
         working-directory: pipeline
         run: uv run python build_stats.py --demo
@@ -35,19 +42,52 @@ jobs:
         working-directory: web
         run: bun install --frozen-lockfile
 
-      - name: Build static Story Player
+      # Pyodide assets are fetched + sha256-verified by prepare-engine during
+      # the build; cache the download cache (keyed on the fetch script) so
+      # rebuilds stay offline-fast.
+      - name: Cache Pyodide downloads
+        uses: actions/cache@v4
+        with:
+          path: web/node_modules/.cache/pyodide
+          key: pyodide-${{ hashFiles('web/scripts/pyodide-assets.mjs') }}
+          restore-keys: |
+            pyodide-
+
+      - name: Build static site (engine assets fetched + verified)
         working-directory: web
         run: bun run build
 
+      - name: Unit tests (pipeline + web)
+        run: bun run test
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Pyodide smoke test (real fixtures, real web.py)
+        working-directory: web
+        run: bun run smoke:pyodide
+
+      - name: Install Playwright Chromium
+        working-directory: web
+        run: bunx playwright install --with-deps chromium
+
+      - name: End-to-end tests (production build via vite preview)
+        working-directory: web
+        run: bun run test:e2e
+
       - name: Setup Pages
+        if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
 
       - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist
 
   deploy:
+    # Deploy only from main; pull requests run the full build/test/e2e above.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
