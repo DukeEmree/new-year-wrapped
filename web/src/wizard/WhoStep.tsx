@@ -3,6 +3,16 @@ import type { Platform } from "../engine/types";
 import { useI18n, fill } from "../i18n/index";
 import type { WizardAction, WizardState } from "./reducer";
 
+/**
+ * Selectable names for a picker: fetched candidates plus any selected
+ * custom names, so a hand-typed identity stays visible as a pressed
+ * button and can be deselected by clicking it again.
+ */
+/* oxlint-disable-next-line react/only-export-components -- pure helper also unit-tested directly */
+export function candidateOptions(candidates: string[], selected: string[]): string[] {
+  return [...candidates, ...selected.filter((n) => !candidates.includes(n))];
+}
+
 function MePicker({
   label,
   candidates,
@@ -20,6 +30,7 @@ function MePicker({
 }) {
   const { t } = useI18n();
   const [custom, setCustom] = useState("");
+  const options = candidateOptions(candidates, selected);
   const add = () => {
     const name = custom.trim();
     if (!name) return;
@@ -32,11 +43,11 @@ function MePicker({
         {label}{" "}
         <span className="text-sm font-normal text-paper-dim">({fill(t.whoSelected, { n: selected.length })})</span>
       </p>
-      {candidates.length === 0 ? (
+      {options.length === 0 ? (
         <p className="text-sm text-paper-dim">{t.whoEmpty}</p>
       ) : (
         <div className="flex flex-wrap gap-2">
-          {candidates.map((name) => {
+          {options.map((name) => {
             const on = selected.includes(name);
             return (
               <button

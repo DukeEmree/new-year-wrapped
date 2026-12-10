@@ -5,6 +5,7 @@ import {
   computeFilmPlan,
   detectVideoOutput,
   filmFilename,
+  isValidFilmTiming,
   looksMobile,
   parseDefaultTrack,
   renderFilmVideo,
@@ -86,6 +87,23 @@ describe("detectVideoOutput (injected canRender)", () => {
     };
     const pick = await detectVideoOutput({ hasAudio: true, draft: true, canRender });
     expect(pick?.container).toBe("webm");
+  });
+});
+
+describe("isValidFilmTiming", () => {
+  test("accepts in-range BPM and a non-negative first beat", () => {
+    expect(isValidFilmTiming(120, 0.37)).toBe(true);
+    expect(isValidFilmTiming(40, 0)).toBe(true);
+    expect(isValidFilmTiming(240, 10)).toBe(true);
+  });
+
+  test("rejects out-of-range BPM, negative first beat and non-finite values", () => {
+    expect(isValidFilmTiming(1e20, 1)).toBe(false);
+    expect(isValidFilmTiming(39, 0)).toBe(false);
+    expect(isValidFilmTiming(241, 0)).toBe(false);
+    expect(isValidFilmTiming(120, -0.5)).toBe(false);
+    expect(isValidFilmTiming(Number.NaN, 0)).toBe(false);
+    expect(isValidFilmTiming(120, Number.NaN)).toBe(false);
   });
 });
 

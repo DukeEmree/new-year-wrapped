@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { BlobReader, ZipReader } from "@zip.js/zip.js";
 import { expect, test } from "@playwright/test";
+import { DB_NAME, DB_VERSION, STORE as BUILD_STORE } from "../src/store/index";
 import {
   attachGuards,
   audioFilesInDistMusic,
@@ -110,22 +111,29 @@ test.describe("browser builder (en)", () => {
     await page.getByRole("button", { name: "Delete my data" }).click();
     await page.getByRole("button", { name: "Yes, delete everything" }).click();
     await expect(page.getByRole("heading", { name: "Your year, wrapped." })).toBeVisible({ timeout: 60_000 });
-    const idbCount = await page.evaluate(async () => {
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const req = indexedDB.open("wrapped", 1);
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      });
-      if (!db.objectStoreNames.contains("builds")) return 0;
-      const tx = db.transaction("builds", "readonly");
-      const keys = await new Promise<unknown[]>((resolve, reject) => {
-        const r = tx.objectStore("builds").getAllKeys();
-        r.onsuccess = () => resolve(r.result as unknown[]);
-        r.onerror = () => reject(r.error);
-      });
-      db.close();
-      return keys.length;
-    });
+    const idbCount = await page.evaluate(
+      async ({ dbName, dbVersion, storeName }) => {
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          const req = indexedDB.open(dbName, dbVersion);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        // Missing store means we opened a fresh empty db (wrong name/version) — fail loudly (-1), never pass as 0.
+        if (!db.objectStoreNames.contains(storeName)) {
+          db.close();
+          return -1;
+        }
+        const tx = db.transaction(storeName, "readonly");
+        const keys = await new Promise<unknown[]>((resolve, reject) => {
+          const r = tx.objectStore(storeName).getAllKeys();
+          r.onsuccess = () => resolve(r.result as unknown[]);
+          r.onerror = () => reject(r.error);
+        });
+        db.close();
+        return keys.length;
+      },
+      { dbName: DB_NAME, dbVersion: DB_VERSION, storeName: BUILD_STORE },
+    );
     expect(idbCount).toBe(0);
 
     await page.goto("/#/play");
@@ -185,6 +193,27 @@ test.describe("browser builder (en)", () => {
     expect(pngPath).toBeTruthy();
     expectPngDimensions(readFileSync(pngPath as string));
 
+    await guards.assertClean();
+  });
+
+  test("switching theme while playing keeps the slide advancing", async ({ page }) => {
+    const guards = attachGuards(page);
+    await page.goto("/#/demo");
+    await page.getByRole("button", { name: "Start" }).waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Start" }).click();
+    const slideStatus = page.locator('[aria-label^="Slide "]');
+    await expect(slideStatus).toHaveAttribute("aria-label", /^Slide 1 of \d+\./);
+    // Let the start overlay's exit animation leave the DOM so only the
+    // toolbar theme radio remains (still ~1s into the 7s opening slide).
+    await page.waitForTimeout(700);
+    // Toolbar theme switches mid-playback: the replacement Player (new key)
+    // must be played by the effect, not left paused at frame 0. Opening is
+    // 7s in every world and Wrapped/Passport have equal filtered lengths
+    // and durations, so notifications -> Wrapped -> Passport ends on the
+    // equal case where only the world/key changes.
+    await page.getByRole("radio", { name: "Wrapped" }).click();
+    await page.getByRole("radio", { name: "Passport" }).click();
+    await expect(slideStatus).toHaveAttribute("aria-label", /^Slide 2 of \d+\./, { timeout: 30_000 });
     await guards.assertClean();
   });
 });
@@ -370,6 +399,8 @@ test.describe("landing (tr)", () => {
     const guards = attachGuards(page);
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Senin yılın, paketlendi." })).toBeVisible();
+    // Document language must follow the detected locale on first load too.
+    await expect(page.locator("html")).toHaveAttribute("lang", "tr");
     await expect(page.getByRole("link", { name: "Kendinkini oluştur" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Demoyu izle" })).toBeVisible();
     await guards.assertClean();

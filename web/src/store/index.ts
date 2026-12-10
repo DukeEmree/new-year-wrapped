@@ -13,10 +13,10 @@ export type StoredBuild = {
   savedAt: number;
 };
 
-const DB_NAME = "wrapped";
-const DB_VERSION = 1;
-const STORE = "builds";
-const KEY = "current";
+export const DB_NAME = "wrapped";
+export const DB_VERSION = 1;
+export const STORE = "builds";
+export const KEY = "current";
 
 type StoredMedia = { path: string; type: string; bytes: ArrayBuffer };
 type StoredRecord = {
@@ -68,7 +68,23 @@ function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequ
   );
 }
 
+// Writes (save put / clear delete) are serialized through this chain, and
+// clearBuild bumps `generation` so a save that was still converting media
+// when the user deleted everything cannot write the record back.
+let generation = 0;
+let writeChain: Promise<void> = Promise.resolve();
+
+function enqueueWrite(task: () => Promise<void>): Promise<void> {
+  const run = writeChain.then(task);
+  writeChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 export async function saveBuild(build: StoredBuild): Promise<void> {
+  const gen = generation;
   const media: StoredMedia[] = [];
   for (const [path, blob] of Object.entries(build.result.media)) {
     media.push({ path, type: blob.type, bytes: await blob.arrayBuffer() });
@@ -81,7 +97,14 @@ export async function saveBuild(build: StoredBuild): Promise<void> {
     stats: build.result.stats,
     media,
   };
-  await tx("readwrite", (store) => store.put(record) as IDBRequest<unknown>);
+  // Write through the queue so a clearBuild issued while this save was
+  // converting media either runs strictly after this put (and deletes it)
+  // or bumps the generation first (and this put is skipped) — deleted
+  // data can never be resurrected by an in-flight save.
+  await enqueueWrite(async () => {
+    if (gen !== generation) return;
+    await tx("readwrite", (store) => store.put(record) as IDBRequest<unknown>);
+  });
 }
 
 export async function loadBuild(): Promise<StoredBuild | null> {
@@ -102,8 +125,13 @@ export async function hasBuild(): Promise<boolean> {
 }
 
 export async function clearBuild(): Promise<void> {
-  await tx("readwrite", (store) => {
-    store.delete(KEY);
-    return undefined;
+  // Bump synchronously: any save that started before this delete is
+  // invalidated before its queued write runs.
+  generation++;
+  await enqueueWrite(async () => {
+    await tx("readwrite", (store) => {
+      store.delete(KEY);
+      return undefined;
+    });
   });
 }

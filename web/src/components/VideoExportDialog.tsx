@@ -6,6 +6,7 @@ import {
   computeFilmPlan,
   detectVideoOutput,
   filmFilename,
+  isValidFilmTiming,
   loadDefaultTrack,
   looksMobile,
   renderFilmVideo,
@@ -151,12 +152,14 @@ export function VideoExportDialog({
   }, []);
 
   const customBpm = Number.parseFloat(bpmInput);
+  const customFirstBeat = Number.parseFloat(firstBeatInput);
+  const customTimingValid = musicMode !== "custom" || isValidFilmTiming(customBpm, customFirstBeat);
   const effectiveBpm =
     musicMode === "none"
       ? SILENT_FILM_BPM
       : musicMode === "default"
         ? (defaultTrack?.bpm ?? SILENT_FILM_BPM)
-        : Number.isFinite(customBpm) && customBpm > 0
+        : customTimingValid
           ? customBpm
           : (decoded?.bpm ?? SILENT_FILM_BPM);
 
@@ -210,11 +213,10 @@ export function VideoExportDialog({
       stopPreview();
       return;
     }
-    if (!decoded) return;
+    if (!decoded || !isValidFilmTiming(customBpm, customFirstBeat)) return;
     stopPreview();
-    const firstBeat = Number.parseFloat(firstBeatInput);
-    const fromSec = Number.isFinite(firstBeat) && firstBeat >= 0 ? firstBeat : decoded.firstBeatSec;
-    const bpm = Number.isFinite(customBpm) && customBpm > 0 ? customBpm : decoded.bpm;
+    const fromSec = customFirstBeat;
+    const bpm = customBpm;
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctx) return;
     const ctx = new Ctx();
@@ -330,7 +332,7 @@ export function VideoExportDialog({
 
   const etaSec = rendering && progress > 0.02 ? (elapsedMs / 1000) * ((1 - progress) / progress) : null;
   const pct = Math.round(progress * 100);
-  const canStart = !rendering && effectiveSupport.status === "ready" && !analyzing && (musicMode !== "custom" || (!!decoded && !songError));
+  const canStart = !rendering && effectiveSupport.status === "ready" && !analyzing && customTimingValid && (musicMode !== "custom" || (!!decoded && !songError));
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink/80 p-4 backdrop-blur-sm" role="presentation" onClick={close}>
@@ -451,7 +453,7 @@ export function VideoExportDialog({
                     />
                   </label>
                 </div>
-                <button type="button" onClick={() => void togglePreview()} disabled={rendering} className={`${ghostBtn} mt-3`}>
+                <button type="button" onClick={() => void togglePreview()} disabled={rendering || (!previewing && !customTimingValid)} className={`${ghostBtn} mt-3`}>
                   {previewing ? t.videoPreviewStop : t.videoPreview}
                 </button>
               </>

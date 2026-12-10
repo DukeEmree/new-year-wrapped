@@ -23,6 +23,8 @@ export function Wizard() {
   const [whoLoading, setWhoLoading] = useState(false);
   const [whoError, setWhoError] = useState<string | null>(null);
   const stateRef = useRef(state);
+  const scanSeqRef = useRef(0);
+  const candidatesSeqRef = useRef(0);
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
@@ -40,11 +42,20 @@ export function Wizard() {
   }, [startRuntime]);
 
   const runScan = useCallback((files: File[]) => {
+    // Only the latest scan may dispatch: an older request finishing last
+    // must not overwrite the scan for the current file set.
+    const seq = ++scanSeqRef.current;
     setScanError(null);
     engine
-      .addFiles(files, (p) => dispatch({ type: "RUNTIME_PROGRESS", progress: p }))
-      .then((scan) => dispatch({ type: "SET_SCAN", scan }))
-      .catch((e: unknown) => setScanError(errMessage(e)));
+      .addFiles(files, (p) => {
+        if (scanSeqRef.current === seq) dispatch({ type: "RUNTIME_PROGRESS", progress: p });
+      })
+      .then((scan) => {
+        if (scanSeqRef.current === seq) dispatch({ type: "SET_SCAN", scan });
+      })
+      .catch((e: unknown) => {
+        if (scanSeqRef.current === seq) setScanError(errMessage(e));
+      });
   }, []);
 
   const addFiles = useCallback(
@@ -58,14 +69,27 @@ export function Wizard() {
 
   const loadCandidates = useCallback(() => {
     const s = stateRef.current;
+    const seq = ++candidatesSeqRef.current;
     setWhoLoading(true);
     setWhoError(null);
     engine
       .candidates({ year: s.year, timezone: s.timezone })
-      .then((candidates) => dispatch({ type: "SET_CANDIDATES", candidates }))
-      .catch((e: unknown) => setWhoError(errMessage(e)))
-      .finally(() => setWhoLoading(false));
+      .then((candidates) => {
+        if (candidatesSeqRef.current === seq) dispatch({ type: "SET_CANDIDATES", candidates });
+      })
+      .catch((e: unknown) => {
+        if (candidatesSeqRef.current === seq) setWhoError(errMessage(e));
+      })
+      .finally(() => {
+        if (candidatesSeqRef.current === seq) setWhoLoading(false);
+      });
   }, []);
+
+  // Files/year/timezone changes invalidate candidates (the reducer also
+  // clears them); any lookup still in flight for the old inputs is dropped.
+  useEffect(() => {
+    candidatesSeqRef.current++;
+  }, [state.files, state.year, state.timezone]);
 
   useEffect(() => {
     // Entering the step kicks off the async lookup; its loading flag is local UI state.

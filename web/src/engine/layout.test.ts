@@ -4,9 +4,11 @@ import { BlobWriter, TextReader, ZipWriter } from "@zip.js/zip.js";
 import {
   classifyZipEntries,
   isTextEntry,
+  mountIdentityKey,
   normalizeEntryPath,
   planFiles,
   sniffTxtKind,
+  wrapMountFile,
   type LayoutOp,
 } from "./layout";
 
@@ -242,5 +244,42 @@ describe("planFiles", () => {
     const plan = await planFiles([file]);
     expect(plan.platforms.whatsapp).toBe(true);
     expect(kinds(plan.ops)).toEqual(["mount"]);
+  });
+
+  test("planned destNames uniquify two same-named chat zips in one batch", async () => {
+    const a = await makeZip({ "WhatsApp Chat with Alex.txt": WA_CHAT_EN }, { name: "chat.zip" });
+    const b = await makeZip({ "_chat.txt": WA_CHAT_TR_IOS }, { name: "chat.zip" });
+    const plan = await planFiles([a, b]);
+    expect(dests(plan.ops)).toEqual(["chat.zip", "chat (2).zip"]);
+  });
+});
+
+describe("wrapMountFile (WORKERFS names)", () => {
+  test("two distinct same-named sources mount under distinct destNames with content intact", async () => {
+    const used = new Set<string>();
+    const a = new File(["zip-a"], "chat.zip", { type: "application/zip" });
+    const b = new File(["zip-bb"], "chat.zip", { type: "application/zip" });
+    const ma = wrapMountFile(a, "chat.zip", used);
+    const mb = wrapMountFile(b, "chat (2).zip", used);
+    expect(ma.name).toBe("chat.zip");
+    expect(mb.name).toBe("chat (2).zip");
+    expect(await ma.text()).toBe("zip-a");
+    expect(await mb.text()).toBe("zip-bb");
+  });
+
+  test("a later same-named upload is uniquified against names already mounted", () => {
+    const used = new Set<string>(["chat.zip"]);
+    const mounted = wrapMountFile(new File(["zip-b"], "chat.zip"), "chat.zip", used);
+    expect(mounted.name).toBe("chat (2).zip");
+  });
+
+  test("mount identity is stable for a re-sent file and differs for a different upload", () => {
+    const op = (source: File) =>
+      ({ kind: "mount", platform: "whatsapp", source, mountDir: "/data/whatsapp/chats", destName: "chat.zip", synthFromTxt: false }) as LayoutOp;
+    const a = new File(["zip-a"], "chat.zip", { lastModified: 1000 });
+    const aAgain = new File(["zip-a"], "chat.zip", { lastModified: 1000 });
+    const b = new File(["zip-b-longer"], "chat.zip", { lastModified: 2000 });
+    expect(mountIdentityKey(op(a))).toBe(mountIdentityKey(op(aAgain)));
+    expect(mountIdentityKey(op(a))).not.toBe(mountIdentityKey(op(b)));
   });
 });

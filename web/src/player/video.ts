@@ -123,6 +123,11 @@ export function filmFilename(theme: World, profile: VideoProfileId, draft: boole
 
 export type FilmPlan = { ids: string[]; durationInFrames: number; durationSec: number; profile: Profile };
 
+/** A user-supplied film tempo/first-beat pair is usable only inside these bounds. */
+export function isValidFilmTiming(bpm: number, firstBeatSec: number): boolean {
+  return Number.isFinite(bpm) && bpm >= 40 && bpm <= 240 && Number.isFinite(firstBeatSec) && firstBeatSec >= 0;
+}
+
 /** Slide ids + beat-synced duration for a film at a runtime BPM (mirrors Root.tsx). */
 export function computeFilmPlan(stats: Stats, world: World, profileId: VideoProfileId, bpm: number): FilmPlan {
   const ids = playableSlides(stats).filter((s) => s.shows(world)).map((s) => s.id);

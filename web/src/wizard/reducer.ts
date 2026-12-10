@@ -50,6 +50,30 @@ export function browserTimezone(): string {
   }
 }
 
+/** True only for real IANA time zones (`Intl.supportedValuesOf("timeZone")`, plus "UTC"). */
+let knownTimezones: Set<string> | null = null;
+export function isValidTimezone(tz: string): boolean {
+  const value = tz.trim();
+  if (!value) return false;
+  if (value === "UTC") return true;
+  if (knownTimezones === null) {
+    try {
+      const supported = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf;
+      knownTimezones = new Set(supported?.("timeZone") ?? []);
+    } catch {
+      knownTimezones = new Set();
+    }
+  }
+  if (knownTimezones.size > 0) return knownTimezones.has(value);
+  // Older engines without supportedValuesOf: probe the platform parser.
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function initialWizardState(now: Date = new Date(), timezone: string = browserTimezone()): WizardState {
   return {
     stepIndex: 0,
@@ -109,6 +133,18 @@ function toggle(list: string[], name: string): string[] {
   return list.includes(name) ? list.filter((n) => n !== name) : [...list, name];
 }
 
+/**
+ * Changing any build-affecting answer after a finished (or failed) build
+ * discards that build's state, so the build step shows a fresh "Build"
+ * action instead of stale warnings/progress. An in-progress build is
+ * left untouched.
+ */
+function buildReset(state: WizardState): Partial<WizardState> {
+  return state.buildState === "done" || state.buildState === "error"
+    ? { buildState: "idle", buildError: null, buildProgress: null, warnings: [] }
+    : {};
+}
+
 /** Per-step gate for the Continue button. The "who" step is always passable (skip is allowed). */
 export function canProceed(state: WizardState): boolean {
   switch (state.step) {
@@ -118,7 +154,7 @@ export function canProceed(state: WizardState): boolean {
         Object.values(state.scan.platforms).some((p) => p.status !== "missing")
       );
     case "year":
-      return Number.isInteger(state.year) && state.year >= 2000 && state.year <= 2100 && state.timezone.trim().length > 0;
+      return Number.isInteger(state.year) && state.year >= 2000 && state.year <= 2100 && isValidTimezone(state.timezone);
     default:
       return true;
   }
@@ -127,7 +163,7 @@ export function canProceed(state: WizardState): boolean {
 export function buildConfigFromState(state: WizardState): BuildConfig {
   return {
     year: state.year,
-    timezone: state.timezone,
+    timezone: state.timezone.trim(),
     language: state.language,
     anonymize_contacts: state.anonymize,
     me: {
@@ -148,29 +184,30 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
       // Only backwards jumps via the stepper; forward still goes through validation.
       return action.stepIndex < state.stepIndex ? withStep(state, action.stepIndex) : state;
     case "SET_FILES":
-      return { ...state, files: action.files };
+      // New exports invalidate candidates fetched for the previous file set.
+      return { ...state, ...buildReset(state), files: action.files, candidates: null };
     case "SET_SCAN":
       return { ...state, scan: action.scan };
     case "SET_STEAM_TEXT":
       return { ...state, steamText: action.text };
     case "SET_YEAR":
-      return { ...state, year: action.year };
+      return { ...state, ...buildReset(state), year: action.year, candidates: null };
     case "SET_TIMEZONE":
-      return { ...state, timezone: action.timezone };
+      return { ...state, ...buildReset(state), timezone: action.timezone, candidates: null };
     case "SET_LANGUAGE":
-      return { ...state, language: action.language };
+      return { ...state, ...buildReset(state), language: action.language };
     case "SET_CANDIDATES":
       return { ...state, candidates: action.candidates };
     case "TOGGLE_WHATSAPP_ME":
-      return { ...state, skipMe: false, meWhatsapp: toggle(state.meWhatsapp, action.name) };
+      return { ...state, ...buildReset(state), skipMe: false, meWhatsapp: toggle(state.meWhatsapp, action.name) };
     case "TOGGLE_INSTAGRAM_ME":
-      return { ...state, skipMe: false, meInstagram: toggle(state.meInstagram, action.name) };
+      return { ...state, ...buildReset(state), skipMe: false, meInstagram: toggle(state.meInstagram, action.name) };
     case "SET_REDDIT_ME":
-      return { ...state, skipMe: false, meReddit: action.name };
+      return { ...state, ...buildReset(state), skipMe: false, meReddit: action.name };
     case "SKIP_ME":
-      return { ...state, skipMe: true, meWhatsapp: [], meInstagram: [], meReddit: "" };
+      return { ...state, ...buildReset(state), skipMe: true, meWhatsapp: [], meInstagram: [], meReddit: "" };
     case "SET_ANONYMIZE":
-      return { ...state, anonymize: action.anonymize };
+      return { ...state, ...buildReset(state), anonymize: action.anonymize };
     case "RUNTIME_PROGRESS":
       // Only runtime-stage progress drives the runtime indicator (scan/build
       // progress reuses this action shape via their own dispatches), and a

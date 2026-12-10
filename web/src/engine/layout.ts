@@ -240,6 +240,26 @@ function uniquify(destName: string, used: Set<string>): string {
   }
 }
 
+/**
+ * Wrap a mount source so WORKERFS exposes it under `destName` (uniquified
+ * against `usedNames`), not under the source File's own name. Wrapping a
+ * File in another File is lazy — the bytes are read on demand by Python's
+ * zipfile, never copied into Wasm memory.
+ */
+export function wrapMountFile(source: File, destName: string, usedNames: Set<string>): File {
+  const name = uniquify(destName, usedNames);
+  return new File([source], name, { type: source.type || "application/zip", lastModified: source.lastModified });
+}
+
+/**
+ * Stable identity for one planned chat upload, used by the worker to tell a
+ * re-sent cumulative batch (same destination + size + mtime) from a new,
+ * different upload that happens to share a file name.
+ */
+export function mountIdentityKey(op: Extract<LayoutOp, { kind: "mount" }>): string {
+  return `${op.destName} ${op.source.size} ${op.source.lastModified}`;
+}
+
 async function readZipEntries(file: File): Promise<Entry[] | null> {
   try {
     const reader = new ZipReader(new BlobReader(file));

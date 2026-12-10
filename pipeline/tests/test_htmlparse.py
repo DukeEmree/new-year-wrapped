@@ -89,6 +89,30 @@ def test_stdlib_backend_semantics_without_selectolax():
     assert lines[0].endswith("Paradise \xa0şarkısı</a>") or "Paradise" in lines[0]
 
 
+def test_instagram_helpers_agree_across_backends():
+    """records/record_time/owner/child_divs identical on both backends (CodeRabbit parity check)."""
+    from wrapped.instagram.html import child_divs, owner, record_time, records
+
+    snapshots = {}
+    for backend in ("stdlib", "selectolax"):
+        if backend == "selectolax" and not has_selectolax():
+            continue
+        doc = parse_html(IG_HTML, backend=backend)
+        warnings: list[str] = []
+        recs = records(doc, "fixture", warnings)
+        snapshots[backend] = (
+            [r.text(strip=True)[:40] for r in recs],
+            [record_time(r, IST) for r in recs],
+            [owner(r) for r in recs],
+            [[c.tag for c in child_divs(r)] for r in recs],
+        )
+    assert snapshots["stdlib"] == snapshots.get("selectolax", snapshots["stdlib"])
+    # and the stdlib side alone is meaningful: 3 outermost records, owner found
+    assert len(snapshots["stdlib"][0]) == 3
+    assert snapshots["stdlib"][2] == [None, None, "sample.creator"]
+    assert snapshots["stdlib"][1][0] is not None
+
+
 def _force_stdlib(monkeypatch):
     monkeypatch.setitem(sys.modules, "selectolax", None)
     monkeypatch.setitem(sys.modules, "selectolax.lexbor", None)

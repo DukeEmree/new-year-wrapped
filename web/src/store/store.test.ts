@@ -62,4 +62,32 @@ describe("IndexedDB build store", () => {
     await saveBuild(next);
     expect((await loadBuild())?.result.warnings).toEqual(["second"]);
   });
+
+  test("a save in flight when clearBuild runs must not resurrect deleted data", async () => {
+    // A media blob whose conversion we control: the save is stuck in
+    // `blob.arrayBuffer()` while the user deletes everything.
+    let release!: (bytes: ArrayBuffer) => void;
+    const gate = new Promise<ArrayBuffer>((resolve) => {
+      release = resolve;
+    });
+    const slowBlob = new Blob(["fake-webp"], { type: "image/webp" });
+    slowBlob.arrayBuffer = () => gate;
+    const pending = saveBuild({
+      ...sample(),
+      result: { ...sample().result, media: { "media/stickers/x.webp": slowBlob } },
+    });
+    // Give the save a tick to reach the conversion await, then delete.
+    await Promise.resolve();
+    await clearBuild();
+    release(new TextEncoder().encode("fake-webp").buffer);
+    await pending;
+    expect(await hasBuild()).toBe(false);
+    expect(await loadBuild()).toBeNull();
+  });
+
+  test("a save started after a clear persists normally", async () => {
+    await clearBuild();
+    await saveBuild(sample());
+    expect(await hasBuild()).toBe(true);
+  });
 });

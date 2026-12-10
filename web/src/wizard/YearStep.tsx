@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useI18n } from "../i18n/index";
-import type { WizardAction, WizardState } from "./reducer";
+import { isValidTimezone, type WizardAction, type WizardState } from "./reducer";
 
 function allTimezones(fallback: string): string[] {
   try {
@@ -16,7 +16,7 @@ function allTimezones(fallback: string): string[] {
 export function YearStep({ state, dispatch }: { state: WizardState; dispatch: React.Dispatch<WizardAction> }) {
   const { t } = useI18n();
   const timezones = useMemo(() => allTimezones(state.timezone), [state.timezone]);
-  const tzInvalid = state.timezone.trim().length === 0;
+  const tzInvalid = !isValidTimezone(state.timezone);
 
   return (
     <div className="flex max-w-xl flex-col gap-8">

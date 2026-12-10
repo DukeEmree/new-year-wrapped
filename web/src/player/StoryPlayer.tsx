@@ -78,6 +78,9 @@ export function StoryPlayer({
     [index, slides.length],
   );
 
+  // `world`/`slide.id` are part of the Player key: a theme switch remounts
+  // the Player even when index, lengths and durations are unchanged, so this
+  // effect must re-run to attach listeners and play() the replacement.
   useEffect(() => {
     const p = playerRef.current;
     if (!p || phase !== "playing") return;
@@ -91,7 +94,7 @@ export function StoryPlayer({
       p.removeEventListener("ended", onEnded);
       p.removeEventListener("frameupdate", onFrame);
     };
-  }, [index, phase, go, slide.durationInFrames]);
+  }, [index, phase, go, slide.durationInFrames, world, slide.id]);
 
   const chooseWorld = (w: World) => {
     if (onWorldChange) {

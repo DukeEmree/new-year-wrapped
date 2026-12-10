@@ -1,5 +1,5 @@
 /* oxlint-disable react/only-export-components -- provider, hook and pure helpers in one small i18n module */
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { en, type Dictionary } from "./en";
 import { tr } from "./tr";
 
@@ -37,6 +37,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(() =>
     detectLocale(storedLocale(), typeof navigator !== "undefined" ? navigator.language : undefined),
   );
+  // Keep <html lang> in sync from the first render on, not only after a
+  // manual switch (a stored/detected "tr" must not ship lang="en").
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
   const setLocale = useCallback((l: Locale) => {
     persistLocale(l);
     setLocaleState(l);

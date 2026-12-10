@@ -10,7 +10,7 @@
 
 import { BlobReader, BlobWriter, TextReader, ZipReader, ZipWriter, type Entry } from "@zip.js/zip.js";
 
-import { planFiles, type LayoutOp, type LayoutPlan } from "./layout";
+import { mountIdentityKey, planFiles, wrapMountFile, type LayoutOp, type LayoutPlan } from "./layout";
 import type { WorkerRequest, WorkerResponse } from "./protocol";
 import type { BuildConfig, Candidates, Platform, Progress, ScanResult } from "./types";
 
@@ -58,6 +58,8 @@ let ready = false;
 let initPromise: Promise<void> | null = null;
 let unrecognizedCumulative: string[] = [];
 let whatsappMountFiles: File[] = [];
+let whatsappMountNames = new Set<string>();
+let whatsappMountIdentities = new Set<string>();
 let whatsappMounted = false;
 
 function send(message: WorkerResponse) {
@@ -167,7 +169,15 @@ async function applyPlan(plan: LayoutPlan, id: number): Promise<void> {
   try {
     for (const op of plan.ops) {
       if (op.kind === "mount") {
-        whatsappMountFiles.push(op.synthFromTxt ? await synthZipFile(op) : op.source);
+        // Skip a chat already mounted from an earlier cumulative batch;
+        // otherwise wrap it under its planned destName so two same-named
+        // uploads never hide each other in the WORKERFS mount.
+        const identity = mountIdentityKey(op);
+        if (!whatsappMountIdentities.has(identity)) {
+          const file = op.synthFromTxt ? await synthZipFile(op) : op.source;
+          whatsappMountFiles.push(wrapMountFile(file, op.destName, whatsappMountNames));
+          whatsappMountIdentities.add(identity);
+        }
       } else if (op.kind === "copyFile") {
         mkdirParents(fs, op.destPath);
         fs.writeFile(op.destPath, new Uint8Array(await op.source.arrayBuffer()));
@@ -257,9 +267,12 @@ async function buildNow(id: number, cfg: BuildConfig): Promise<WorkerResponse> {
   return { type: "build-result", id, stats: parsed.stats, warnings: parsed.warnings ?? [], media };
 }
 
-scope.addEventListener("message", async (event) => {
-  const msg = event.data;
-  if (!msg || typeof msg !== "object" || typeof msg.id !== "number") return;
+// FIFO queue: a build must never run concurrently with a pending addFiles
+// (awaited ZIP reads in applyPlan would let the build start before the
+// files land in /data and silently omit them from the stats).
+let requestChain: Promise<void> = Promise.resolve();
+
+async function handleMessage(msg: WorkerRequest): Promise<void> {
   const id = msg.id;
   try {
     switch (msg.type) {
@@ -303,6 +316,8 @@ scope.addEventListener("message", async (event) => {
       case "reset": {
         unrecognizedCumulative = [];
         whatsappMountFiles = [];
+        whatsappMountNames = new Set<string>();
+        whatsappMountIdentities = new Set<string>();
         if (pyodide && whatsappMounted) {
           try {
             pyodide.FS.unmount("/data/whatsapp/chats");
@@ -323,4 +338,11 @@ scope.addEventListener("message", async (event) => {
   } catch (err) {
     send({ type: "error", id, message: errorMessage(err) });
   }
+}
+
+scope.addEventListener("message", (event) => {
+  const msg = event.data;
+  if (!msg || typeof msg !== "object" || typeof msg.id !== "number") return;
+  const run = () => handleMessage(msg);
+  requestChain = requestChain.then(run, run);
 });

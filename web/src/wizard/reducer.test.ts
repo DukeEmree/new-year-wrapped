@@ -139,4 +139,47 @@ describe("wizard reducer", () => {
     expect(canProceed(wizardReducer(base, { type: "SET_YEAR", year: 1999 }))).toBe(false);
     expect(canProceed(base)).toBe(true);
   });
+
+  test("year step rejects a mistyped timezone, accepts IANA names and UTC", () => {
+    const base = at(1);
+    expect(canProceed(wizardReducer(base, { type: "SET_TIMEZONE", timezone: "Europe/Istanbu" }))).toBe(false);
+    expect(canProceed(wizardReducer(base, { type: "SET_TIMEZONE", timezone: "Europe/Istanbul" }))).toBe(true);
+    expect(canProceed(wizardReducer(base, { type: "SET_TIMEZONE", timezone: "UTC" }))).toBe(true);
+    expect(canProceed(wizardReducer(base, { type: "SET_TIMEZONE", timezone: "Not/AZone" }))).toBe(false);
+  });
+
+  test("changing files, year or timezone invalidates cached candidates", () => {
+    const withCandidates = at(3, {
+      candidates: { whatsapp: ["Alex"], instagram: [], reddit: [] },
+    });
+    expect(wizardReducer(withCandidates, { type: "SET_FILES", files: [] }).candidates).toBeNull();
+    expect(wizardReducer(withCandidates, { type: "SET_YEAR", year: 2024 }).candidates).toBeNull();
+    expect(wizardReducer(withCandidates, { type: "SET_TIMEZONE", timezone: "UTC" }).candidates).toBeNull();
+  });
+
+  test("changing an answer after a completed build resets the build state", () => {
+    let s = at(5, { buildState: "done", warnings: ["old warning"], buildProgress: { stage: "done", fraction: 1 } });
+    s = wizardReducer(s, { type: "SET_YEAR", year: 2024 });
+    expect(s.buildState).toBe("idle");
+    expect(s.warnings).toEqual([]);
+    expect(s.buildProgress).toBeNull();
+
+    const done = at(5, { buildState: "done", warnings: ["old warning"] });
+    for (const action of [
+      { type: "SET_TIMEZONE", timezone: "UTC" },
+      { type: "SET_LANGUAGE", language: "tr" },
+      { type: "SET_ANONYMIZE", anonymize: false },
+      { type: "TOGGLE_WHATSAPP_ME", name: "Alex" },
+      { type: "SET_FILES", files: [] },
+    ] as const) {
+      expect(wizardReducer(done, action).buildState).toBe("idle");
+    }
+  });
+
+  test("changing an answer does not disturb an in-progress build", () => {
+    const building = at(5, { buildState: "building", buildProgress: { stage: "overall", fraction: 0.5 } });
+    const next = wizardReducer(building, { type: "SET_YEAR", year: 2024 });
+    expect(next.buildState).toBe("building");
+    expect(next.buildProgress).toEqual({ stage: "overall", fraction: 0.5 });
+  });
 });
