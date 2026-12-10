@@ -3,6 +3,7 @@ import { engine } from "../engine/index";
 import { useI18n } from "../i18n/index";
 import { saveBuild } from "../store/index";
 import { STEP_IDS, buildConfigFromState, canProceed, initialWizardState, wizardReducer } from "./reducer";
+import { shouldLoadCandidates, whoLookupAfterInvalidation } from "./whoLookup";
 import { FilesStep } from "./FilesStep";
 import { YearStep } from "./YearStep";
 import { LanguageStep } from "./LanguageStep";
@@ -86,15 +87,22 @@ export function Wizard() {
   }, []);
 
   // Files/year/timezone changes invalidate candidates (the reducer also
-  // clears them); any lookup still in flight for the old inputs is dropped.
+  // clears them); any lookup still in flight for the old inputs is dropped,
+  // and its loading/error flags are reset so returning to the who step can
+  // start a fresh lookup instead of waiting on a dropped one forever.
   useEffect(() => {
     candidatesSeqRef.current++;
+    const cleared = whoLookupAfterInvalidation();
+    /* oxlint-disable react/set-state-in-effect -- resetting flags of a lookup this very effect invalidates; the who-step effect then starts a fresh one */
+    setWhoLoading(cleared.loading);
+    setWhoError(cleared.error);
+    /* oxlint-enable react/set-state-in-effect */
   }, [state.files, state.year, state.timezone]);
 
   useEffect(() => {
     // Entering the step kicks off the async lookup; its loading flag is local UI state.
     /* oxlint-disable-next-line react/set-state-in-effect -- async engine load started from an effect */
-    if (state.step === "who" && state.candidates === null && !whoLoading && !whoError) loadCandidates();
+    if (shouldLoadCandidates(state.step, state.candidates, { loading: whoLoading, error: whoError })) loadCandidates();
   }, [state.step, state.candidates, whoLoading, whoError, loadCandidates]);
 
   const runBuild = useCallback(() => {

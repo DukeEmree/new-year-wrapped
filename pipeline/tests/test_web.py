@@ -116,6 +116,20 @@ def test_web_import_and_build_with_blocked_heavy_imports(tmp_path, monkeypatch):
         assert (out / rel).is_file(), rel
 
 
+def test_web_build_ignores_stale_media_from_earlier_run(tmp_path):
+    data = _fixture_data(tmp_path)
+    out = tmp_path / "out"
+    stale = out / "media" / "legacy" / "stale-from-earlier-build.webp"
+    stale.parent.mkdir(parents=True)
+    stale.write_bytes(b"stale")
+    result = json.loads(web.build(str(data), json.dumps(CFG), str(out)))
+    assert "media/legacy/stale-from-earlier-build.webp" not in result["media"]
+    assert not stale.exists()
+    assert result["media"]
+    for rel in result["media"]:
+        assert (out / rel).is_file(), rel
+
+
 def test_web_config_defaults(tmp_path):
     # empty data dir + minimal cfg: defaults (year/timezone/language/anonymize) apply
     data = tmp_path / "empty"

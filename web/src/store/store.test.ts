@@ -85,6 +85,27 @@ describe("IndexedDB build store", () => {
     expect(await loadBuild()).toBeNull();
   });
 
+  test("an older overlapping save must not overwrite a newer completed save", async () => {
+    let release!: (bytes: ArrayBuffer) => void;
+    const gate = new Promise<ArrayBuffer>((resolve) => {
+      release = resolve;
+    });
+    const slowBlob = new Blob(["old-webp"], { type: "image/webp" });
+    slowBlob.arrayBuffer = () => gate;
+    const oldSave = saveBuild({
+      ...sample(),
+      result: { ...sample().result, media: { "media/stickers/x.webp": slowBlob }, warnings: ["old"] },
+    });
+    await Promise.resolve();
+    const newer = sample();
+    newer.result.warnings = ["newer"];
+    await saveBuild(newer);
+    expect((await loadBuild())?.result.warnings).toEqual(["newer"]);
+    release(new TextEncoder().encode("old-webp").buffer);
+    await oldSave;
+    expect((await loadBuild())?.result.warnings).toEqual(["newer"]);
+  });
+
   test("a save started after a clear persists normally", async () => {
     await clearBuild();
     await saveBuild(sample());

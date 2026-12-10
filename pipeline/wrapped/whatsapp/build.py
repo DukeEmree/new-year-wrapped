@@ -69,17 +69,36 @@ def load_chats(chats_dir: Path) -> list[Chat]:
 
 
 def _gif_files(chat: Chat, names: set[str], tmp: Path) -> set[str]:
-    """Identify .mp4 attachments inside a chat zip that have no audio and are short (GIFs)."""
-    paths = {}
+    """Identify .mp4 attachments inside a chat zip that have no audio and are short (GIFs).
+
+    One member at a time. The pure-Python path (always taken under
+    Pyodide, where extracting hundreds of MB of video into MEMFS would
+    exhaust Wasm memory) probes straight from the ``ZipExtFile`` stream
+    and never touches ``tmp``. The ffprobe path extracts a single member
+    to ``tmp``, probes it, and deletes it before moving on.
+    """
+    wanted = [n for n in names if n in chat.members and n.lower().endswith(".mp4")]
+    gifs: set[str] = set()
     with zipfile.ZipFile(chat.zip_path) as zf:
-        for n in names:
-            if n in chat.members and n.lower().endswith(".mp4"):
-                dest = tmp / f"{len(paths)}.mp4"
+        if media.has_ffprobe():
+            for n in wanted:
+                dest = tmp / "0.mp4"
                 with zf.open(chat.members[n]) as src, open(dest, "wb") as out:
                     shutil.copyfileobj(src, out)
-                paths[n] = dest
-    infos = media.probe_many(list(paths.values()))
-    return {n for n, info in zip(paths, infos) if media.is_gif(info)}
+                try:
+                    info = media.probe(dest)
+                finally:
+                    dest.unlink(missing_ok=True)
+                if media.is_gif(info):
+                    gifs.add(n)
+        else:
+            for n in wanted:
+                member = chat.members[n]
+                with zf.open(member) as src:
+                    info = media.probe_mp4_stream(src, size=zf.getinfo(member).file_size)
+                if media.is_gif(info):
+                    gifs.add(n)
+    return gifs
 
 
 def _top_stickers(sent: list[tuple[Chat, str]], media_out: Path, n: int = 5) -> list[dict]:

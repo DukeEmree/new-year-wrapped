@@ -18,7 +18,7 @@ export const tr: Dictionary = {
   privacyDetail:
     "Dışa aktardığın dosyalar yalnızca yerelde işlenir, ham dosyalar hiç kaydedilmez; yalnızca bitmiş istatistikler bu tarayıcının depolama alanında tutulur ve istediğin an aşağıdan silebilirsin.",
   demoCta: "Demoyu izle",
-  createCta: "Kendinkini oluştur",
+  createCta: "Kendi Wrapped'ını oluştur",
   viewMineCta: "Wrapped'ımı izle",
   platformsTitle: "Desteklenen platformlar",
   platformsNote: "Her platform isteğe bağlı — eklemediklerin otomatik atlanır. GitHub, yerel CLI sürümünde kalmaya devam ediyor.",

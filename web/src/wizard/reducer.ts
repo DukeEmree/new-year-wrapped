@@ -184,8 +184,10 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
       // Only backwards jumps via the stepper; forward still goes through validation.
       return action.stepIndex < state.stepIndex ? withStep(state, action.stepIndex) : state;
     case "SET_FILES":
-      // New exports invalidate candidates fetched for the previous file set.
-      return { ...state, ...buildReset(state), files: action.files, candidates: null };
+      // New exports invalidate the previous scan (Next stays disabled until
+      // the new scan arrives; a failed scan never re-enables it) and any
+      // candidates fetched for the previous file set.
+      return { ...state, ...buildReset(state), files: action.files, scan: null, candidates: null };
     case "SET_SCAN":
       return { ...state, scan: action.scan };
     case "SET_STEAM_TEXT":

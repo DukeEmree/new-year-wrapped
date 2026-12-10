@@ -9,6 +9,7 @@ subprocess. Perceptual hashing is a numpy-only reimplementation of
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
 import sys
@@ -125,6 +126,109 @@ def _trak_has_audio(data: bytes, start: int, end: int) -> tuple[bool, bool]:
     return has_audio, truncated
 
 
+#: Upper bound on the moov payload the streaming prober will read into
+#: memory. A larger moov is treated as unknown rather than buffered --
+#: under Pyodide MEMFS is Wasm memory, so an unbounded read is a crash.
+MAX_MOOV_BYTES = 16 * 1024 * 1024
+
+
+def _unknown_probe() -> dict:
+    return {"duration": None, "has_audio": False}
+
+
+def _parse_moov_payload(payload: bytes) -> tuple[float | None, bool, bool]:
+    """(duration, has_audio, truncated) from one moov box's payload bytes."""
+    duration: float | None = None
+    has_audio = False
+    moov_boxes, truncated = _scan_boxes(payload, 0, len(payload))
+    for inner_type, s2, e2 in moov_boxes:
+        if inner_type == b"mvhd" and duration is None:
+            duration = _mvhd_duration(payload, s2, e2)
+        elif inner_type == b"trak":
+            trak_audio, trak_truncated = _trak_has_audio(payload, s2, e2)
+            has_audio = has_audio or trak_audio
+            truncated = truncated or trak_truncated
+    return duration, has_audio, truncated
+
+
+def probe_mp4_stream(f, size: int | None = None) -> dict:
+    """Pure-Python MP4/MOV probe of a seekable binary file object.
+
+    Walks top-level boxes reading only headers, seeks past every payload
+    (``mdat`` is never read), and reads only the first ``moov`` payload --
+    bounded by :data:`MAX_MOOV_BYTES`; a larger moov is unknown. ``size``
+    is the uncompressed stream length when known (e.g. a ``ZipInfo``), so
+    callers with a seekable-but-costly stream need not seek to EOF first.
+    Truncated or garbage input returns the unknown result without raising.
+    """
+    try:
+        if size is None:
+            try:
+                f.seek(0, io.SEEK_END)
+                size = f.tell()
+                f.seek(0)
+            except Exception:
+                return _unknown_probe()
+        if size is None or size < 0:
+            return _unknown_probe()
+        duration: float | None = None
+        has_audio = False
+        found_moov = False
+        truncated = False
+        pos = 0
+        while pos < size:
+            if pos + 8 > size:
+                truncated = True
+                break
+            f.seek(pos)
+            header = f.read(8)
+            if len(header) < 8:
+                truncated = True
+                break
+            size32 = int.from_bytes(header[:4], "big")
+            box_type = header[4:8]
+            header_len = 8
+            if size32 == 1:
+                if pos + 16 > size:
+                    truncated = True
+                    break
+                f.seek(pos + 8)
+                ext = f.read(8)
+                if len(ext) < 8:
+                    truncated = True
+                    break
+                box_size = int.from_bytes(ext, "big")
+                header_len = 16
+            elif size32 == 0:
+                box_size = size - pos
+            else:
+                box_size = size32
+            if box_size < header_len:
+                truncated = True
+                break
+            box_end = pos + box_size
+            if box_end > size:
+                truncated = True
+                break
+            if box_type == b"moov" and not found_moov:
+                if box_size - header_len > MAX_MOOV_BYTES:
+                    return _unknown_probe()
+                f.seek(pos + header_len)
+                payload = f.read(box_size - header_len)
+                if len(payload) < box_size - header_len:
+                    truncated = True
+                    break
+                duration, has_audio, moov_truncated = _parse_moov_payload(payload)
+                truncated = truncated or moov_truncated
+                found_moov = True
+            pos = box_end
+        if truncated:
+            return _unknown_probe()
+        return {"duration": duration, "has_audio": has_audio if found_moov else False}
+    except Exception:
+        return _unknown_probe()
+
+
 def probe_mp4_bytes(data: bytes) -> dict:
     """Pure-Python MP4/MOV probe: {'duration': float|None, 'has_audio': bool}.
 
@@ -133,36 +237,26 @@ def probe_mp4_bytes(data: bytes) -> dict:
     returns ``{'duration': None, 'has_audio': False}`` without raising.
     """
     try:
-        data = bytes(data)
-        duration: float | None = None
-        has_audio = False
-        top_boxes, truncated = _scan_boxes(data, 0, len(data))
-        for box_type, s, e in top_boxes:
-            if box_type != b"moov":
-                continue
-            moov_boxes, moov_truncated = _scan_boxes(data, s, e)
-            truncated = truncated or moov_truncated
-            for inner_type, s2, e2 in moov_boxes:
-                if inner_type == b"mvhd" and duration is None:
-                    duration = _mvhd_duration(data, s2, e2)
-                elif inner_type == b"trak":
-                    trak_audio, trak_truncated = _trak_has_audio(data, s2, e2)
-                    has_audio = has_audio or trak_audio
-                    truncated = truncated or trak_truncated
-            break
-        if truncated:
-            return {"duration": None, "has_audio": False}
-        return {"duration": duration, "has_audio": has_audio}
+        return probe_mp4_stream(io.BytesIO(bytes(data)))
     except Exception:
-        return {"duration": None, "has_audio": False}
+        return _unknown_probe()
 
 
 def probe_mp4_file(path: Path) -> dict:
-    """Pure-Python MP4/MOV probe of a file (no ffprobe/subprocess)."""
+    """Pure-Python MP4/MOV probe of a file (no ffprobe/subprocess).
+
+    Streams box headers and the moov payload only; the file is never
+    loaded whole, so a hundreds-of-MB video costs no extra memory.
+    """
     try:
-        return probe_mp4_bytes(Path(path).read_bytes())
+        with open(path, "rb") as f:
+            try:
+                size: int | None = os.fstat(f.fileno()).st_size
+            except Exception:
+                size = None
+            return probe_mp4_stream(f, size=size)
     except OSError:
-        return {"duration": None, "has_audio": False}
+        return _unknown_probe()
 
 
 def probe(path: Path) -> dict:

@@ -104,6 +104,9 @@ describe("isValidFilmTiming", () => {
     expect(isValidFilmTiming(120, -0.5)).toBe(false);
     expect(isValidFilmTiming(Number.NaN, 0)).toBe(false);
     expect(isValidFilmTiming(120, Number.NaN)).toBe(false);
+    expect(isValidFilmTiming(Number.POSITIVE_INFINITY, 0)).toBe(false);
+    expect(isValidFilmTiming(120, Number.POSITIVE_INFINITY)).toBe(false);
+    expect(isValidFilmTiming(1e6, 0)).toBe(false);
   });
 });
 
@@ -185,6 +188,52 @@ describe("renderFilmVideo (injected renderer)", () => {
     expect(args.inputProps.musicSrc).toBe("blob:episode-1");
     expect(args.inputProps.music).toBe(true);
     expect(Array.isArray(args.inputProps.ids)).toBe(true);
+  });
+
+  test("hasAudio with a silent pick re-derives an audio pick instead of rendering mute", async () => {
+    let seen: Parameters<RenderFilmFn>[0] | null = null;
+    const renderer: RenderFilmFn = async (args) => {
+      seen = args;
+      return { getBlob: async () => new Blob(["v"]) };
+    };
+    const canRender: CanRenderFn = async (args) => ({ canRender: true, resolvedAudioCodec: args.audioCodec });
+    await renderFilmVideo({
+      stats: demoLikeStats(),
+      world: "notifications",
+      profile: "normal",
+      draft: true,
+      bpm: BPM,
+      hasAudio: true,
+      // Stale silent probe (music was "none" when it ran).
+      pick: { container: "mp4", videoCodec: "h264", audioCodec: null, extension: "mp4" },
+      canRender,
+      renderer,
+    });
+    const args = seen as unknown as Parameters<RenderFilmFn>[0];
+    expect(args.inputProps.music).toBe(true);
+    expect(args.audioCodec).toBe("aac");
+  });
+
+  test("hasAudio with no encodable audio pick throws instead of rendering mute", async () => {
+    let rendererCalled = false;
+    const renderer: RenderFilmFn = async () => {
+      rendererCalled = true;
+      return { getBlob: async () => new Blob(["v"]) };
+    };
+    await expect(
+      renderFilmVideo({
+        stats: demoLikeStats(),
+        world: "notifications",
+        profile: "normal",
+        draft: true,
+        bpm: BPM,
+        hasAudio: true,
+        pick: { container: "mp4", videoCodec: "h264", audioCodec: null, extension: "mp4" },
+        canRender: async () => ({ canRender: false }),
+        renderer,
+      }),
+    ).rejects.toThrow(/audio/i);
+    expect(rendererCalled).toBe(false);
   });
 
   test("silent render sends music=false and a null audio codec", async () => {

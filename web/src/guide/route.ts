@@ -61,3 +61,13 @@ export function readGuideOrigin(): GuideOrigin | null {
     return null;
   }
 }
+
+/**
+ * Resolve the guide Back target: "wizard" only when the stored origin is
+ * the wizard AND the wizard still has live in-memory state this session.
+ * A direct load/reload of #/guide resurrects a stale stored "wizard" but
+ * the wizard (and its files) is gone after a reload, so Back goes home.
+ */
+export function resolveGuideOrigin(stored: GuideOrigin | null, wizardHasState: boolean): GuideOrigin {
+  return stored === "wizard" && wizardHasState ? "wizard" : "home";
+}

@@ -148,6 +148,19 @@ describe("wizard reducer", () => {
     expect(canProceed(wizardReducer(base, { type: "SET_TIMEZONE", timezone: "Not/AZone" }))).toBe(false);
   });
 
+  test("SET_FILES clears the previous scan until the new scan arrives", () => {
+    const withScan = at(0, { files: [new File(["x"], "a.zip")], scan: SCAN });
+    expect(canProceed(withScan)).toBe(true);
+    const afterFiles = wizardReducer(withScan, { type: "SET_FILES", files: [new File(["y"], "b.zip")] });
+    expect(afterFiles.scan).toBeNull();
+    expect(canProceed(afterFiles)).toBe(false);
+    expect(wizardReducer(afterFiles, { type: "NEXT" }).stepIndex).toBe(0);
+    // A scan that fails never arrives: Next stays disabled.
+    expect(canProceed(afterFiles)).toBe(false);
+    const rescanned = wizardReducer(afterFiles, { type: "SET_SCAN", scan: SCAN });
+    expect(canProceed(rescanned)).toBe(true);
+  });
+
   test("changing files, year or timezone invalidates cached candidates", () => {
     const withCandidates = at(3, {
       candidates: { whatsapp: ["Alex"], instagram: [], reddit: [] },

@@ -401,7 +401,7 @@ test.describe("landing (tr)", () => {
     await expect(page.getByRole("heading", { name: "Senin yılın, paketlendi." })).toBeVisible();
     // Document language must follow the detected locale on first load too.
     await expect(page.locator("html")).toHaveAttribute("lang", "tr");
-    await expect(page.getByRole("link", { name: "Kendinkini oluştur" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Kendi Wrapped'ını oluştur" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Demoyu izle" })).toBeVisible();
     await guards.assertClean();
   });

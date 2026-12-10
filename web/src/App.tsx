@@ -225,7 +225,7 @@ function Router() {
       )}
       {route === "demo" && <DemoPage />}
       {route === "play" && <PlayPage />}
-      {route === "guide" && <Guide platform={parseGuidePlatform(window.location.hash)} />}
+      {route === "guide" && <Guide platform={parseGuidePlatform(window.location.hash)} wizardHasState={keepWizard} />}
       {route === "landing" && <Landing />}
     </>
   );

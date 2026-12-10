@@ -70,8 +70,13 @@ function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequ
 
 // Writes (save put / clear delete) are serialized through this chain, and
 // clearBuild bumps `generation` so a save that was still converting media
-// when the user deleted everything cannot write the record back.
+// when the user deleted everything cannot write the record back. Saves are
+// additionally sequenced (`saveSeq`): a newer save that has already written
+// must not be overwritten by an older overlapping save that finishes its
+// media conversion later (last-writer-wins by start order, not finish order).
 let generation = 0;
+let saveSeq = 0;
+let writtenSaveSeq = 0;
 let writeChain: Promise<void> = Promise.resolve();
 
 function enqueueWrite(task: () => Promise<void>): Promise<void> {
@@ -85,6 +90,7 @@ function enqueueWrite(task: () => Promise<void>): Promise<void> {
 
 export async function saveBuild(build: StoredBuild): Promise<void> {
   const gen = generation;
+  const mySave = ++saveSeq;
   const media: StoredMedia[] = [];
   for (const [path, blob] of Object.entries(build.result.media)) {
     media.push({ path, type: blob.type, bytes: await blob.arrayBuffer() });
@@ -103,7 +109,9 @@ export async function saveBuild(build: StoredBuild): Promise<void> {
   // data can never be resurrected by an in-flight save.
   await enqueueWrite(async () => {
     if (gen !== generation) return;
+    if (mySave < writtenSaveSeq) return;
     await tx("readwrite", (store) => store.put(record) as IDBRequest<unknown>);
+    writtenSaveSeq = Math.max(writtenSaveSeq, mySave);
   });
 }
 

@@ -233,9 +233,22 @@ export async function renderFilmVideo(opts: {
   signal?: AbortSignal;
   onProgress?: (progress: number) => void;
   renderer?: RenderFilmFn;
+  canRender?: CanRenderFn;
 }): Promise<Blob> {
   const plan = computeFilmPlan(opts.stats, opts.world, opts.profile, opts.bpm);
   const renderer = opts.renderer ?? defaultRenderer;
+  // A pick probed for a silent film has no audio codec; rendering it with
+  // music would silently produce a mute file (muted derives from the null
+  // codec) while inputProps.music reports true. Re-derive the pick for
+  // audio up front, and fail loudly if no audio output is encodable.
+  let pick = opts.pick;
+  if (opts.hasAudio && pick.audioCodec === null) {
+    const derived = await detectVideoOutput({ hasAudio: true, draft: opts.draft, canRender: opts.canRender });
+    if (!derived || derived.audioCodec === null) {
+      throw new Error("No encodable audio output for film export (audio codec unavailable)");
+    }
+    pick = derived;
+  }
   const result = await renderer({
     composition: {
       component: Film,
@@ -256,9 +269,9 @@ export async function renderFilmVideo(opts: {
       ...(opts.musicSrc ? { musicSrc: opts.musicSrc } : {}),
     },
     scale: opts.draft ? 0.5 : 1,
-    container: opts.pick.container,
-    videoCodec: opts.pick.videoCodec,
-    audioCodec: opts.hasAudio ? opts.pick.audioCodec : null,
+    container: pick.container,
+    videoCodec: pick.videoCodec,
+    audioCodec: opts.hasAudio ? pick.audioCodec : null,
     signal: opts.signal,
     onProgress: (p) => opts.onProgress?.(p.progress),
   });

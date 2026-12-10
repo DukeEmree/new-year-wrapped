@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { GUIDE_PLATFORMS, guideHref, guideSectionId, isGuideRoute, parseGuidePlatform } from "./route";
+import { GUIDE_PLATFORMS, guideHref, guideSectionId, isGuideRoute, parseGuidePlatform, resolveGuideOrigin } from "./route";
 
 describe("guide route parsing", () => {
   test("#/guide is the guide top", () => {
@@ -31,6 +31,17 @@ describe("guide route parsing", () => {
       expect(isGuideRoute(h), h).toBe(false);
       expect(parseGuidePlatform(h), h).toBeNull();
     }
+  });
+
+  test("stale wizard origin falls back to home when the wizard has no live state", () => {
+    // Direct load/reload of #/guide: stored origin may say "wizard" from an
+    // earlier visit, but the in-memory wizard is gone -> Back goes home.
+    expect(resolveGuideOrigin("wizard", false)).toBe("home");
+    expect(resolveGuideOrigin("wizard", true)).toBe("wizard");
+    expect(resolveGuideOrigin("home", true)).toBe("home");
+    expect(resolveGuideOrigin("home", false)).toBe("home");
+    expect(resolveGuideOrigin(null, true)).toBe("home");
+    expect(resolveGuideOrigin(null, false)).toBe("home");
   });
 
   test("hrefs round-trip through the parser", () => {

@@ -28,6 +28,7 @@ imports ``wrapped.github.build``.
 """
 
 import json
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -117,6 +118,11 @@ def build(data_dir: str, cfg_json: str, out_dir: str,
     data_path = Path(data_dir)
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
+    # The returned media list is every file under out_dir/media, so clear
+    # leftovers from an earlier build first -- the result must only ever
+    # contain this run's files (the worker also rmtrees /out/media, but
+    # web.build stays correct on its own).
+    shutil.rmtree(out_path / "media", ignore_errors=True)
     stats, _report = build_core(
         cfg, data_path, out_path, warnings, include_github=False, progress=progress
     )

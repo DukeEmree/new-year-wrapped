@@ -4,6 +4,7 @@ import io
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from PIL import Image, ImageDraw
@@ -80,6 +81,135 @@ def test_probe_mp4_file_and_missing(tmp_path):
     path.write_bytes(_mp4(_mvhd(0, 1000, 3000), [b"vide"]))
     assert media.probe_mp4_file(path) == {"duration": 3.0, "has_audio": False}
     assert media.probe_mp4_file(tmp_path / "missing.mp4") == DEFAULT
+
+
+class _GuardedReader:
+    """Seekable reader over bytes that fails loudly if the mdat payload is read.
+
+    Records every read span so tests can prove only headers + moov are read.
+    """
+
+    def __init__(self, data: bytes, forbidden_start: int, forbidden_end: int):
+        self._buf = io.BytesIO(data)
+        self._forbidden = (forbidden_start, forbidden_end)
+        self.reads: list[tuple[int, int]] = []
+
+    def seek(self, offset, whence=io.SEEK_SET):
+        return self._buf.seek(offset, whence)
+
+    def tell(self):
+        return self._buf.tell()
+
+    def read(self, n=-1):
+        pos = self._buf.tell()
+        chunk = self._buf.read(n)
+        self.reads.append((pos, len(chunk)))
+        lo, hi = self._forbidden
+        if pos < hi and pos + len(chunk) > lo:
+            raise AssertionError(f"read inside mdat payload at {pos}+{len(chunk)}")
+        return chunk
+
+
+def _mp4_with_mdat(mvhd: bytes, handlers, mdat_payload_len: int) -> bytes:
+    ftyp = _box(b"ftyp", b"isom" + (512).to_bytes(4, "big") + b"isom")
+    moov = _box(b"moov", mvhd + b"".join(_trak(h) for h in handlers))
+    mdat = _box(b"mdat", b"\x00" * mdat_payload_len)
+    return ftyp + mdat + moov, len(ftyp) + 8, len(ftyp) + 8 + mdat_payload_len
+
+
+def test_probe_mp4_stream_never_reads_mdat_and_handles_moov_at_end():
+    data, mdat_start, mdat_end = _mp4_with_mdat(_mvhd(0, 1000, 2500), [b"vide"], 8192)
+    reader = _GuardedReader(data, mdat_start, mdat_end)
+    assert media.probe_mp4_stream(reader) == {"duration": 2.5, "has_audio": False}
+    total_read = sum(n for _, n in reader.reads)
+    # headers + moov only (moov is a few hundred bytes), never the 8 KiB payload.
+    assert total_read < 4096
+
+
+def test_probe_mp4_file_large_mdat_moov_at_end(tmp_path):
+    # Sparse 50 MiB mdat: written via seek so the test stays fast/cheap, while
+    # the apparent file size is what a memory-hungry prober would blow up on.
+    path = tmp_path / "big.mp4"
+    ftyp = _box(b"ftyp", b"isom" + (512).to_bytes(4, "big") + b"isom")
+    moov = _box(b"moov", _mvhd(0, 1000, 3000) + _trak(b"soun"))
+    mdat_payload_len = 50 * 1024 * 1024
+    with open(path, "wb") as f:
+        f.write(ftyp)
+        f.write((mdat_payload_len + 8).to_bytes(4, "big") + b"mdat")
+        f.seek(mdat_payload_len, io.SEEK_CUR)
+        f.write(moov)
+    assert path.stat().st_size > mdat_payload_len
+    assert media.probe_mp4_file(path) == {"duration": 3.0, "has_audio": True}
+
+
+def test_probe_mp4_stream_oversized_moov_is_unknown_without_reading_it():
+    declared_moov_size = 17 * 1024 * 1024 + 8
+    header = declared_moov_size.to_bytes(4, "big") + b"moov"
+    data = header + _mvhd(0, 1000, 2500)
+    # Claim the full declared size exists (as in a real huge-moov file) while
+    # the backing bytes stay tiny; the cap must trigger before any payload read.
+    reader = _GuardedReader(data, 10**9, 10**9 + 1)
+    claimed_size = len(data) + (17 * 1024 * 1024)
+    assert media.probe_mp4_stream(reader, size=claimed_size) == DEFAULT
+    assert sum(n for _, n in reader.reads) <= 16
+
+
+def test_gif_files_pure_path_extracts_nothing(tmp_path, monkeypatch):
+    import zipfile
+
+    from wrapped.whatsapp.build import Chat, _gif_files
+    from wrapped.whatsapp.chat_parser import parse_chat
+
+    monkeypatch.setattr(media, "has_ffprobe", lambda: False)
+    zip_path = tmp_path / "chat.zip"
+    clip = _mp4(_mvhd(0, 1000, 2000), [b"vide"])  # short + silent -> gif
+    loud = _mp4(_mvhd(0, 1000, 2000), [b"soun"])  # has audio -> not a gif
+    for compression in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+        with zipfile.ZipFile(zip_path, "w", compression) as zf:
+            zf.writestr("VID-clip.mp4", clip)
+            zf.writestr("VID-loud.mp4", loud)
+        chat = Chat(
+            title="Alex",
+            parsed=parse_chat(""),
+            zip_path=zip_path,
+            members={"vid-clip.mp4": "VID-clip.mp4", "vid-loud.mp4": "VID-loud.mp4"},
+        )
+        tmp = tmp_path / "probe-tmp"
+        tmp.mkdir(exist_ok=True)
+        assert _gif_files(chat, {"vid-clip.mp4", "vid-loud.mp4"}, tmp) == {"vid-clip.mp4"}
+        assert list(tmp.iterdir()) == [], "pure-Python path must not extract into tmp"
+
+
+def test_gif_files_ffprobe_path_deletes_each_temp_after_probing(tmp_path, monkeypatch):
+    import zipfile
+
+    from wrapped.whatsapp.build import Chat, _gif_files
+    from wrapped.whatsapp.chat_parser import parse_chat
+
+    monkeypatch.setattr(media, "has_ffprobe", lambda: True)
+    seen: list[tuple[str, list[str]]] = []
+
+    def fake_probe(path):
+        seen.append((Path(path).name, sorted(p.name for p in Path(path).parent.iterdir())))
+        return {"duration": 1.0, "has_audio": False}
+
+    monkeypatch.setattr(media, "probe", fake_probe)
+    zip_path = tmp_path / "chat.zip"
+    with zipfile.ZipFile(zip_path, "w") as zf:
+        zf.writestr("a.mp4", b"a")
+        zf.writestr("b.mp4", b"b")
+    chat = Chat(
+        title="Alex",
+        parsed=parse_chat(""),
+        zip_path=zip_path,
+        members={"a.mp4": "a.mp4", "b.mp4": "b.mp4"},
+    )
+    tmp = tmp_path / "probe-tmp"
+    tmp.mkdir()
+    assert _gif_files(chat, {"a.mp4", "b.mp4"}, tmp) == {"a.mp4", "b.mp4"}
+    # One temp at a time: each probe sees exactly one file (its own).
+    assert [names for _, names in seen] == [["0.mp4"], ["0.mp4"]]
+    assert list(tmp.iterdir()) == []
 
 
 def test_probe_many_sequential_without_ffprobe(tmp_path, monkeypatch):

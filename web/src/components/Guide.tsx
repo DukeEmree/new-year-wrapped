@@ -9,7 +9,14 @@
  * official links.
  */
 import { useEffect, useState } from "react";
-import { GUIDE_PLATFORMS, guideHref, guideSectionId, readGuideOrigin, type GuidePlatform } from "../guide/route";
+import {
+  GUIDE_PLATFORMS,
+  guideHref,
+  guideSectionId,
+  readGuideOrigin,
+  resolveGuideOrigin,
+  type GuidePlatform,
+} from "../guide/route";
 import type { Dictionary } from "../i18n/en";
 import { useI18n } from "../i18n/index";
 import { GUIDE_URL } from "../links";
@@ -137,9 +144,16 @@ function initialOpen(deepLinked: GuidePlatform | null): OpenMap {
   return Object.fromEntries(GUIDE_PLATFORMS.map((p) => [p, p === deepLinked])) as OpenMap;
 }
 
-export function Guide({ platform }: { platform: GuidePlatform | null }) {
+export function Guide({
+  platform,
+  wizardHasState = false,
+}: {
+  platform: GuidePlatform | null;
+  /** True while the wizard holds live in-memory state (mounted this session). */
+  wizardHasState?: boolean;
+}) {
   const { t } = useI18n();
-  const [fromWizard] = useState(() => readGuideOrigin() === "wizard");
+  const [fromWizard] = useState(() => resolveGuideOrigin(readGuideOrigin(), wizardHasState) === "wizard");
   const [open, setOpen] = useState<OpenMap>(() => initialOpen(platform));
 
   // Deep link (including arriving from the wizard's per-platform links):
