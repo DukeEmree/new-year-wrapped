@@ -47,3 +47,7 @@ desktop.ini
 *~
 .vscode/
 .idea/
+
+# Agent scratch reports
+EMBER_REPORT.md
+EMBER_SCREENSHOTS/
