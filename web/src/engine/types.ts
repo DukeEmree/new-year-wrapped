@@ -1,0 +1,57 @@
+// Shared contract between the browser engine (Pyodide worker), the Python entry
+// module (pipeline/wrapped/web.py) and the UI. Changing a shape here is a
+// cross-lane change: update all three sides together.
+
+import type { Stats } from "../stats";
+
+/** Platforms the browser builder supports (GitHub stays CLI-only). */
+export type Platform = "whatsapp" | "instagram" | "reddit" | "google" | "steam";
+
+export type PlatformStatus = "ready" | "partial" | "missing";
+
+/** Privacy-safe summary of what was uploaded: counts and formats only, never names or content. */
+export type ScanResult = {
+  platforms: Record<Platform, { status: PlatformStatus; detail: Record<string, number | string | boolean | null> }>;
+  /** Uploaded files that could not be assigned to any platform (file names only, shown to the user locally). */
+  unrecognized: string[];
+};
+
+/** Candidate "me" identities detected in the exports. Real names: shown to the local user only, never logged or sent anywhere. */
+export type Candidates = {
+  whatsapp: string[];
+  instagram: string[];
+  reddit: string[];
+};
+
+/** Equivalent of config.yaml for the browser build (no `people`, no `github` in v1). */
+export type BuildConfig = {
+  year: number;
+  timezone: string; // IANA name
+  language: "en" | "tr" | "auto";
+  anonymize_contacts: boolean;
+  me: { whatsapp: string[]; instagram: string[]; reddit: string };
+};
+
+export type Progress = {
+  stage: "runtime" | "files" | "whatsapp" | "instagram" | "reddit" | "google" | "steam" | "overall" | "done";
+  /** 0..1 overall progress. */
+  fraction: number;
+};
+
+export type BuildResult = {
+  stats: Stats;
+  /** Keyed by the path used in stats.json, e.g. "media/stickers/abc.webp". */
+  media: Record<string, Blob>;
+  warnings: string[];
+};
+
+export interface Engine {
+  /** Load Pyodide + the wrapped package. Idempotent. */
+  init(onProgress?: (p: Progress) => void): Promise<void>;
+  /** Register user files (zips, txt). May be called repeatedly; returns the cumulative scan. */
+  addFiles(files: File[], onProgress?: (p: Progress) => void): Promise<ScanResult>;
+  candidates(cfg: Pick<BuildConfig, "year" | "timezone">): Promise<Candidates>;
+  build(cfg: BuildConfig, onProgress?: (p: Progress) => void): Promise<BuildResult>;
+  /** Drop every uploaded file and all in-memory state; terminates the worker. */
+  reset(): Promise<void>;
+}
