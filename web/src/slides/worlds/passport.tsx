@@ -4,7 +4,8 @@
  * perforated year punch, and an MRZ-inspired summary footer.
  */
 import type { CSSProperties, FC, ReactNode } from "react";
-import { AbsoluteFill, AnimatedImage, Easing, interpolate, staticFile, useCurrentFrame } from "remotion";
+import { AbsoluteFill, AnimatedImage, Easing, interpolate, useCurrentFrame } from "remotion";
+import { mediaSrc } from "../media";
 import { Count } from "../Count";
 import { BlurWords } from "../fx/text";
 import type { BigNumberProps, ClockProps, RankingProps, SeriesProps, SheetProps, SplitProps, SummaryProps, TextProps, TilesProps } from "../kit";
@@ -360,7 +361,7 @@ const TileView: FC<{ tile: TilesProps["items"][number]; index: number }> = ({ ti
       <div className="grid h-[132px] w-full place-items-center">
         {"emoji" in tile && <span className="text-[92px] leading-none">{tile.emoji}</span>}
         {"word" in tile && <span className="max-w-full truncate text-[42px] font-extrabold">{tile.word}</span>}
-        {"image" in tile && <AnimatedImage src={staticFile(tile.image)} width={124} height={124} fit="contain" />}
+        {"image" in tile && <AnimatedImage src={mediaSrc(tile.image)} width={124} height={124} fit="contain" />}
       </div>
       <span className="text-[32px] font-black" style={{ color: ink(useSection()), fontVariantNumeric: "tabular-nums" }}>
         {formatNumber(tile.count)}

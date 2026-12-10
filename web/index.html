@@ -5,6 +5,11 @@
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Your Year Wrapped</title>
+    <!-- Production CSP (stripped in Vite dev, where HMR needs inline scripts / websockets — see vite.config.ts). -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+    />
     <meta name="theme-color" content="#12101c" />
   </head>
   <body>
