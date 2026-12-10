@@ -20,7 +20,7 @@ class DmChat:
     files: int = 0
 
 
-def _content(rec) -> html.LexborNode | None:
+def _content(rec):
     for c in rec.iter():
         if html.CONTENT_CLASS in (c.attributes.get("class") or "").split():
             return c

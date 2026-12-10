@@ -1,16 +1,21 @@
-"""Media classification, ffprobe helpers, and WhatsApp media folder statistics."""
+"""Media classification, media probing, and WhatsApp media folder statistics.
+
+Probing prefers ffprobe when available (CLI unchanged) and falls back to a
+pure-Python MP4/MOV box parser, so the browser (Pyodide) path needs no
+subprocess. Perceptual hashing is a numpy-only reimplementation of
+``imagehash.phash`` (see ``image_phash``); numpy is available under Pyodide.
+"""
 
 import hashlib
 import io
 import json
 import re
 import shutil
-import subprocess
-from concurrent.futures import ThreadPoolExecutor
+import sys
 from datetime import date
 from pathlib import Path
 
-import imagehash
+import numpy as np
 from PIL import Image
 
 MEDIA_TYPES = ["sticker", "gif", "photo", "video", "voice", "audio", "document", "unknown"]
@@ -44,27 +49,163 @@ def name_date(filename: str) -> tuple[date, int] | None:
 
 
 def has_ffprobe() -> bool:
+    if sys.platform == "emscripten":
+        return False
     return shutil.which("ffprobe") is not None and shutil.which("ffmpeg") is not None
 
 
-def probe(path: Path) -> dict:
-    """Return {'duration': float | None, 'has_audio': bool}."""
-    out = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", str(path)],
-        capture_output=True, text=True, check=False,
-    )
+def _scan_boxes(data: bytes, start: int, end: int):
+    """List (type_bytes, payload_start, payload_end) for boxes in data[start:end].
+
+    Returns ``(boxes, truncated)`` where ``truncated`` is True if the range
+    does not tile exactly into boxes (incomplete header, a declared size
+    running past ``end``, or a size smaller than its own header). Handles
+    32-bit, 64-bit (size==1) and to-EOF (size==0) box sizes.
+    """
+    boxes = []
+    pos = start
+    while pos < end:
+        if pos + 8 > end:
+            return boxes, True
+        size32 = int.from_bytes(data[pos:pos + 4], "big")
+        box_type = bytes(data[pos + 4:pos + 8])
+        header = 8
+        if size32 == 1:
+            if pos + 16 > end:
+                return boxes, True
+            size = int.from_bytes(data[pos + 8:pos + 16], "big")
+            header = 16
+        elif size32 == 0:
+            size = end - pos
+        else:
+            size = size32
+        if size < header:
+            return boxes, True
+        if pos + size > end:
+            boxes.append((box_type, pos + header, end))
+            return boxes, True
+        boxes.append((box_type, pos + header, pos + size))
+        pos += size
+    return boxes, False
+
+
+def _mvhd_duration(data: bytes, start: int, end: int) -> float | None:
+    """Duration from an mvhd payload: version 0 or 1, duration / timescale."""
+    if end - start < 4:
+        return None
+    version = data[start]
+    if version == 1:
+        if end - start < 4 + 8 + 8 + 4 + 8:
+            return None
+        timescale = int.from_bytes(data[start + 20:start + 24], "big")
+        duration = int.from_bytes(data[start + 24:start + 32], "big")
+    else:
+        if end - start < 4 + 4 + 4 + 4 + 4:
+            return None
+        timescale = int.from_bytes(data[start + 12:start + 16], "big")
+        duration = int.from_bytes(data[start + 16:start + 20], "big")
+    if timescale <= 0:
+        return None
+    return duration / timescale
+
+
+def _trak_has_audio(data: bytes, start: int, end: int) -> tuple[bool, bool]:
+    """(has_audio, truncated) for one trak box's payload range."""
+    boxes, truncated = _scan_boxes(data, start, end)
+    has_audio = False
+    for box_type, s, e in boxes:
+        if box_type != b"mdia":
+            continue
+        inner, inner_truncated = _scan_boxes(data, s, e)
+        truncated = truncated or inner_truncated
+        for inner_type, s2, e2 in inner:
+            # hdlr payload: version/flags(4) pre_defined(4) handler_type(4)
+            if inner_type == b"hdlr" and e2 - s2 >= 12 and data[s2 + 8:s2 + 12] == b"soun":
+                has_audio = True
+    return has_audio, truncated
+
+
+def probe_mp4_bytes(data: bytes) -> dict:
+    """Pure-Python MP4/MOV probe: {'duration': float|None, 'has_audio': bool}.
+
+    Duration comes from the first moov/mvhd; audio is detected via any
+    trak/mdia/hdlr with handler type ``soun``. Truncated or garbage input
+    returns ``{'duration': None, 'has_audio': False}`` without raising.
+    """
     try:
-        data = json.loads(out.stdout or "{}")
-    except json.JSONDecodeError:
-        data = {}
-    dur = data.get("format", {}).get("duration")
-    return {
-        "duration": float(dur) if dur not in (None, "N/A") else None,
-        "has_audio": any(s.get("codec_type") == "audio" for s in data.get("streams", [])),
-    }
+        data = bytes(data)
+        duration: float | None = None
+        has_audio = False
+        top_boxes, truncated = _scan_boxes(data, 0, len(data))
+        for box_type, s, e in top_boxes:
+            if box_type != b"moov":
+                continue
+            moov_boxes, moov_truncated = _scan_boxes(data, s, e)
+            truncated = truncated or moov_truncated
+            for inner_type, s2, e2 in moov_boxes:
+                if inner_type == b"mvhd" and duration is None:
+                    duration = _mvhd_duration(data, s2, e2)
+                elif inner_type == b"trak":
+                    trak_audio, trak_truncated = _trak_has_audio(data, s2, e2)
+                    has_audio = has_audio or trak_audio
+                    truncated = truncated or trak_truncated
+            break
+        if truncated:
+            return {"duration": None, "has_audio": False}
+        return {"duration": duration, "has_audio": has_audio}
+    except Exception:
+        return {"duration": None, "has_audio": False}
+
+
+def probe_mp4_file(path: Path) -> dict:
+    """Pure-Python MP4/MOV probe of a file (no ffprobe/subprocess)."""
+    try:
+        return probe_mp4_bytes(Path(path).read_bytes())
+    except OSError:
+        return {"duration": None, "has_audio": False}
+
+
+def probe(path: Path) -> dict:
+    """Return {'duration': float | None, 'has_audio': bool}.
+
+    Uses ffprobe when available (and not on emscripten); otherwise falls
+    back to the pure-Python MP4 parser (which yields no duration for
+    non-MP4 containers such as Opus voice notes).
+    """
+    if sys.platform != "emscripten" and has_ffprobe():
+        try:
+            import subprocess
+
+            out = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", str(path)],
+                capture_output=True, text=True, check=False,
+            )
+        except (ImportError, OSError):
+            return probe_mp4_file(path)
+        try:
+            data = json.loads(out.stdout or "{}")
+        except json.JSONDecodeError:
+            data = {}
+        dur = data.get("format", {}).get("duration")
+        try:
+            duration = float(dur) if dur not in (None, "N/A") else None
+        except (TypeError, ValueError):
+            duration = None
+        return {
+            "duration": duration,
+            "has_audio": any(s.get("codec_type") == "audio" for s in data.get("streams", [])),
+        }
+    return probe_mp4_file(path)
 
 
 def probe_many(paths: list[Path]) -> list[dict]:
+    # Threads/process-spawning probers are unavailable under Pyodide, and
+    # the pure-Python parser is cheaper sequential; only the ffprobe CLI
+    # path parallelises.
+    if sys.platform == "emscripten" or not has_ffprobe():
+        return [probe(p) for p in paths]
+    from concurrent.futures import ThreadPoolExecutor
+
     with ThreadPoolExecutor(max_workers=8) as pool:
         return list(pool.map(probe, paths))
 
@@ -73,12 +214,96 @@ def is_gif(info: dict) -> bool:
     return not info["has_audio"] and info["duration"] is not None and info["duration"] <= GIF_MAX_SECONDS
 
 
-def image_phash(data: bytes) -> imagehash.ImageHash:
+def _dct_ii_matrix(n: int = 32) -> np.ndarray:
+    """Unnormalised DCT-II matrix matching scipy.fftpack.dct(type=2, norm=None).
+
+    ``y[k] = 2 * sum_n x[n] * cos(pi * k * (2n + 1) / (2N))``.
+    """
+    k = np.arange(n)[:, None]
+    idx = np.arange(n)[None, :]
+    return 2.0 * np.cos(np.pi * k * (2 * idx + 1) / (2.0 * n))
+
+
+_DCT32 = _dct_ii_matrix(32)
+# scipy's FFT-based DCT yields exact 0.0 for analytically-zero coefficients,
+# while a direct matrix product leaves ~1e-11 residue whose sign would
+# flip median comparisons for constant/separable images. Coefficients
+# below this magnitude are therefore snapped to 0 before the median cut;
+# genuine uint8-derived coefficients from a single differing pixel are
+# orders of magnitude larger.
+_DCT_ZERO_ATOL = 1e-7
+
+
+class ImageHash:
+    """64-bit perceptual hash with the imagehash.ImageHash operations callers use.
+
+    Supports ``-`` (Hamming distance), ``str`` (16 hex chars), ``==``/``!=``,
+    ``hash()`` and ``len()``. ``hash`` holds the (8, 8) boolean array, so
+    hashes from the imagehash package (which expose ``.hash``) also compare.
+    """
+
+    def __init__(self, binary_array):
+        self.hash = np.asarray(binary_array, dtype=bool)
+
+    @staticmethod
+    def _other_array(other):
+        arr = getattr(other, "hash", other)
+        if arr is None or not isinstance(arr, np.ndarray):
+            return None
+        return arr
+
+    def __str__(self) -> str:
+        bit_string = "".join(str(int(b)) for b in self.hash.flatten())
+        width = int(np.ceil(len(bit_string) / 4)) if bit_string else 0
+        return "{:0>{width}x}".format(int(bit_string, 2) if bit_string else 0, width=width)
+
+    def __repr__(self):
+        return repr(self.hash)
+
+    def __sub__(self, other):
+        if other is None:
+            raise TypeError("Other hash must not be None.")
+        arr = self._other_array(other)
+        if arr is None:
+            raise TypeError("Other hash must be an ImageHash.")
+        if self.hash.size != arr.size:
+            raise TypeError("ImageHashes must be of the same shape.")
+        return int(np.count_nonzero(self.hash.flatten() != arr.flatten()))
+
+    def __eq__(self, other):
+        arr = self._other_array(other)
+        if arr is None:
+            return NotImplemented
+        return bool(np.array_equal(self.hash.flatten(), arr.flatten()))
+
+    def __ne__(self, other):
+        result = self.__eq__(other)
+        return result if result is NotImplemented else not result
+
+    def __hash__(self):
+        # Same (intentionally weak) formula as imagehash.ImageHash.__hash__.
+        return sum(2 ** (i % 8) for i, v in enumerate(self.hash.flatten()) if v)
+
+    def __len__(self):
+        return self.hash.size
+
+
+def _phash_image(img: Image.Image) -> ImageHash:
+    """imagehash.phash defaults (hash_size=8, highfreq_factor=4) with numpy only."""
+    image = img.convert("L").resize((32, 32), Image.Resampling.LANCZOS)
+    pixels = np.asarray(image, dtype=float)
+    dct = _DCT32 @ pixels @ _DCT32.T
+    low = dct[:8, :8].copy()
+    low[np.abs(low) < _DCT_ZERO_ATOL] = 0.0
+    return ImageHash(low > np.median(low))
+
+
+def image_phash(data: bytes) -> ImageHash:
     img = Image.open(io.BytesIO(data))
     img.seek(0)
     img = img.convert("RGBA")
     bg = Image.new("RGBA", img.size, (255, 255, 255, 255))
-    return imagehash.phash(Image.alpha_composite(bg, img).convert("RGB"))
+    return _phash_image(Image.alpha_composite(bg, img).convert("RGB"))
 
 
 def cluster(hashes: list, threshold: int = 4) -> list[list[int]]:

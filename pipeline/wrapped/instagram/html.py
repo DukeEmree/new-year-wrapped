@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from selectolax.lexbor import LexborHTMLParser, LexborNode
+from wrapped.htmlparse import parse_html
 
 RECORD = "div._a6-g"
 RECORD_CLASS = "_a6-g"
@@ -70,18 +70,18 @@ def fix_text(s: str) -> str:
         return s
 
 
-def load(path: Path, warnings: list[str]) -> LexborHTMLParser | None:
+def load(path: Path, warnings: list[str]):
     if not path.exists():
         warnings.append(f"Instagram: {path.name} not found")
         return None
-    return LexborHTMLParser(path.read_bytes())
+    return parse_html(path.read_bytes())
 
 
-def _classes(node: LexborNode) -> list[str]:
+def _classes(node) -> list[str]:
     return (node.attributes.get("class") or "").split()
 
 
-def records(tree: LexborHTMLParser | None, name: str, warnings: list[str]) -> list[LexborNode]:
+def records(tree, name: str, warnings: list[str]) -> list:
     """Return outermost record blocks (excluding nested records)."""
     if tree is None:
         return []
@@ -97,11 +97,11 @@ def records(tree: LexborHTMLParser | None, name: str, warnings: list[str]) -> li
     return out
 
 
-def child_divs(node: LexborNode) -> list[LexborNode]:
+def child_divs(node) -> list:
     return [c for c in node.iter() if c.tag == "div"]
 
 
-def record_time(rec: LexborNode, tz: ZoneInfo) -> datetime | None:
+def record_time(rec, tz: ZoneInfo) -> datetime | None:
     """Read timestamp from the time class first, falling back to the first date-like cell."""
     for node in rec.css(f"div.{TIME_CLASS}"):
         ts = parse_ts(node.text(strip=True), tz)
@@ -115,7 +115,7 @@ def record_time(rec: LexborNode, tz: ZoneInfo) -> datetime | None:
     return None
 
 
-def owner(rec: LexborNode) -> str | None:
+def owner(rec) -> str | None:
     """Extract account username from an 'Owner' / 'Sahibi' section."""
     for h2 in rec.css("h2"):
         if h2.text(strip=True) not in OWNER_LABELS:

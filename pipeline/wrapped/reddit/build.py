@@ -48,6 +48,24 @@ def subreddit_of(permalink: str) -> str | None:
     return m.group(1) if m else None
 
 
+def candidate_names(chat_rows: list[dict]) -> list[str]:
+    """Most frequent chat username among already year-filtered rows (CLI logic)."""
+    cand = Counter(r.get("username") for r in chat_rows if r.get("username")).most_common(1)
+    return [cand[0][0]] if cand else []
+
+
+def candidates(rd_dir: Path, year: int, tz: ZoneInfo) -> list[str]:
+    """Candidate ``me`` username from ``chat_history.csv`` under ``rd_dir``."""
+    warnings: list[str] = []
+    report: dict = {}
+    rows = read_csv(rd_dir / "export" / "chat_history.csv", ["created_at", "username", "channel_url"], warnings, report)
+    for r in rows:
+        r["ts"] = parse_ts(r.get("created_at", ""), tz)
+        r["username"] = username(r.get("username", ""))
+    rows = [r for r in rows if r["ts"] and r["ts"].year == year]
+    return candidate_names(rows)
+
+
 def _months(times: list[datetime]) -> list[int]:
     out = [0] * 12
     for t in times:
@@ -113,8 +131,8 @@ def build_reddit(rd_dir: Path, cfg: dict, warnings: list[str]) -> tuple[dict | N
     report["chat_in_year"] = len(chat)
     me_known = bool(me)
     if not me_known:
-        cand = Counter(r.get("username") for r in chat).most_common(1)
-        name = (cand[0][0] if cand else "(none)") if cfg.get("show_candidates") else "pass --show-candidates to view"
+        cand = candidate_names(chat)
+        name = (cand[0] if cand else "(none)") if cfg.get("show_candidates") else "pass --show-candidates to view"
         warnings.append(f"Add your username to me.reddit in config.yaml; most frequent: {name}")
     channels: dict[str, Counter] = {}
     partners: dict[str, set] = {}

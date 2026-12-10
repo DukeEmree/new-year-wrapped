@@ -6,8 +6,7 @@ from html import unescape
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from selectolax.lexbor import LexborHTMLParser
-
+from wrapped.htmlparse import parse_html
 from wrapped.instagram.html import MONTHS
 
 # e.g. "4 Ara 2026 13:04:28 GMT+03:00", "4 Dec 2026, 13:04:28 GMT+03:00", "4 Dec 2026, 13:04:28 UTC"
@@ -72,7 +71,7 @@ def read_activity(path: Path, tz: ZoneInfo) -> list[dict]:
         from wrapped.google.json_export import read_activity_json
         return read_activity_json(path, tz)
 
-    tree = LexborHTMLParser(path.read_text(encoding="utf-8"))
+    tree = parse_html(path.read_text(encoding="utf-8"))
     out = []
     for cell in tree.css("div.outer-cell"):
         head = cell.css_first("p.mdl-typography--title")

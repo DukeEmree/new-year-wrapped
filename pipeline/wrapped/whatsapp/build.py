@@ -35,6 +35,19 @@ def initial(name: str) -> str:
     return "Person"
 
 
+def candidate_names(chats: list[Chat]) -> list[str]:
+    """Display names present as a sender in every chat (the CLI's candidate logic)."""
+    if not chats:
+        return []
+    common = set.intersection(*(c.parsed.senders for c in chats))
+    return sorted(common)
+
+
+def candidates(wa_dir: Path) -> list[str]:
+    """Candidate ``me`` names for the chats under ``wa_dir`` (see candidate_names)."""
+    return candidate_names(load_chats(wa_dir / "chats"))
+
+
 def load_chats(chats_dir: Path) -> list[Chat]:
     if not chats_dir.is_dir():
         return []
@@ -119,16 +132,16 @@ def build_whatsapp(wa_dir: Path, cfg: dict, media_out: Path, warnings: list[str]
 
     me_known = bool(me)
     if not me_known:
-        common = set.intersection(*(c.parsed.senders for c in chats)) if chats else set()
+        cand = candidate_names(chats)
         # Candidate names are printed only when explicitly requested
-        names = ", ".join(sorted(common)) if cfg.get("show_candidates") else "pass --show-candidates to view"
-        warnings.append(f"Add your display name to me.whatsapp in config.yaml; {len(common)} candidate(s) ({names})")
+        names = ", ".join(cand) if cfg.get("show_candidates") else "pass --show-candidates to view"
+        warnings.append(f"Add your display name to me.whatsapp in config.yaml; {len(cand)} candidate(s) ({names})")
     elif chats and not any(me & c.parsed.senders for c in chats):
         warnings.append("None of the names in me.whatsapp matched a sender in the chats")
 
     has_ff = media.has_ffprobe()
     if not has_ff:
-        warnings.append("ffmpeg/ffprobe not found: GIF and voice note durations skipped")
+        warnings.append("ffmpeg/ffprobe not found: GIF detection uses built-in MP4 parser; voice note durations skipped")
 
     total = Raw()
     entries, sent_stickers = [], []
@@ -139,7 +152,7 @@ def build_whatsapp(wa_dir: Path, cfg: dict, media_out: Path, warnings: list[str]
             others = p.senders - me if me_known else p.senders
             is_group = p.group_hint or len(others) >= (2 if me_known else 3)
             mp4s = {m.media_file for m in msgs if m.media_file}
-            gifs = _gif_files(chat, mp4s, Path(tmp)) if has_ff else set()
+            gifs = _gif_files(chat, mp4s, Path(tmp))  # ffprobe, else pure-Python MP4 parser
             raw = collect(msgs, me, gifs, language=language)
             total.merge(raw)
             if me_known:
@@ -187,7 +200,8 @@ def build_whatsapp(wa_dir: Path, cfg: dict, media_out: Path, warnings: list[str]
         "top_contacts": ranking("direct"),
         "top_groups": ranking("group"),
         "chats": entries,
-        "gifs": media.gif_folder_stats(wa_dir / "WhatsApp Animated Gifs", year, media_out, warnings) if has_ff else None,
+        "gifs": media.gif_folder_stats(wa_dir / "WhatsApp Animated Gifs", year, media_out, warnings)
+        if has_ff or (wa_dir / "WhatsApp Animated Gifs").is_dir() else None,
         "sticker_collection": media.sticker_folder_stats(wa_dir / "WhatsApp Stickers", year, media_out, warnings, samples=0),
         "voice_notes": media.voice_folder_stats(wa_dir / "WhatsApp Voice Notes", year, warnings) if has_ff else None,
     }

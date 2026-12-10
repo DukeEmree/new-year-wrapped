@@ -1,0 +1,133 @@
+"""Browser (Pyodide) entry points: scan / candidates / build.
+
+All three functions are JSON-in/JSON-out strings so the Web Worker can call
+them through Pyodide without proxies:
+
+- ``scan(data_dir)`` -> JSON of ``ScanResult["platforms"]`` for the 5 web
+  platforms: ``{platform: {"status": ..., "detail": {format, counts...}}}``
+  derived from ``wrapped.doctor._platforms_status`` (GitHub excluded;
+  ``unrecognized`` is filled in by JS).
+- ``candidates(data_dir, cfg_json)`` -> JSON ``{"whatsapp": [...],
+  "instagram": [...], "reddit": [...]}`` of candidate ``me`` names, reusing
+  the same helpers the CLI ``--show-candidates`` path uses.
+- ``build(data_dir, cfg_json, out_dir, progress=None)`` -> JSON
+  ``{"stats": {...}, "warnings": [...], "media": ["media/stickers/x.webp"]}``
+  running the shared build (``wrapped.build_core``) minus GitHub; media files
+  are written under ``out_dir/media/...`` and listed by path relative to
+  ``out_dir``. ``progress(stage, fraction)`` is called between platform
+  stages and finally with ``("done", 1.0)``.
+
+``cfg_json`` is the ``BuildConfig`` JSON shape from ``web/src/engine/types.ts``
+(``candidates`` also tolerates the ``Pick<BuildConfig, "year"|"timezone">``
+subset its Engine caller passes). Defaults mirror
+``wrapped.config.load_config``; ``people`` is always ``[]`` and
+``me.github`` always ``[]`` (no people-merge / GitHub in the browser v1).
+
+Importing this module needs no selectolax, imagehash or scipy, and never
+imports ``wrapped.github.build``.
+"""
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from wrapped.build_core import build_core
+from wrapped.doctor import _platforms_status
+from wrapped.instagram.build import candidates as _instagram_candidates
+from wrapped.reddit.build import candidates as _reddit_candidates
+from wrapped.whatsapp.build import candidates as _whatsapp_candidates
+
+_WEB_PLATFORMS = ("whatsapp", "instagram", "reddit", "google", "steam")
+
+
+def _name_list(value) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    return [str(v) for v in value if v and str(v).strip()]
+
+
+def _config_from_json(cfg_json) -> dict:
+    """BuildConfig JSON (or an already-decoded dict) -> builder cfg dict."""
+    if isinstance(cfg_json, (str, bytes, bytearray)):
+        parsed = json.loads(cfg_json) if cfg_json else {}
+    elif isinstance(cfg_json, dict):
+        parsed = cfg_json
+    elif cfg_json is None:
+        parsed = {}
+    else:
+        raise TypeError("cfg_json must be a JSON string or dict")
+    if not isinstance(parsed, dict):
+        raise ValueError("cfg_json must decode to an object")
+
+    me_raw = parsed.get("me") or {}
+    if not isinstance(me_raw, dict):
+        me_raw = {}
+    reddit = me_raw.get("reddit") or ""
+    if not isinstance(reddit, str):
+        reddit_list = _name_list(reddit)
+        reddit = reddit_list[0] if reddit_list else ""
+    year = parsed.get("year")
+    return {
+        "year": int(year) if year is not None else 2026,
+        "timezone": str(parsed.get("timezone") or "UTC"),
+        "language": str(parsed.get("language") or "auto"),
+        "anonymize_contacts": bool(parsed.get("anonymize_contacts", True)),
+        "me": {
+            "whatsapp": _name_list(me_raw.get("whatsapp")),
+            "instagram": _name_list(me_raw.get("instagram")),
+            "reddit": reddit,
+            "github": [],
+        },
+        "people": [],
+    }
+
+
+def scan(data_dir: str) -> str:
+    """JSON of ScanResult["platforms"] for the 5 web platforms (counts/formats only)."""
+    status = _platforms_status(Path(data_dir))
+    platforms = {}
+    for name in _WEB_PLATFORMS:
+        info = status[name]
+        detail = {k: v for k, v in info.items() if k != "status"}
+        platforms[name] = {"status": info["status"], "detail": detail}
+    return json.dumps(platforms, ensure_ascii=False)
+
+
+def candidates(data_dir: str, cfg_json: str) -> str:
+    """JSON {"whatsapp": [...], "instagram": [...], "reddit": [...]} candidate names."""
+    cfg = _config_from_json(cfg_json)
+    tz = ZoneInfo(cfg["timezone"])
+    root = Path(data_dir)
+    result = {
+        "whatsapp": _whatsapp_candidates(root / "whatsapp"),
+        "instagram": _instagram_candidates(root / "instagram", tz),
+        "reddit": _reddit_candidates(root / "reddit", int(cfg["year"]), tz),
+    }
+    return json.dumps(result, ensure_ascii=False)
+
+
+def build(data_dir: str, cfg_json: str, out_dir: str,
+          progress: Callable[[str, float], None] | None = None) -> str:
+    """Run the shared build minus GitHub; JSON {"stats", "warnings", "media"}."""
+    cfg = _config_from_json(cfg_json)
+    warnings: list[str] = []
+    data_path = Path(data_dir)
+    out_path = Path(out_dir)
+    out_path.mkdir(parents=True, exist_ok=True)
+    stats, _report = build_core(
+        cfg, data_path, out_path, warnings, include_github=False, progress=progress
+    )
+    media: list[str] = []
+    media_root = out_path / "media"
+    if media_root.is_dir():
+        media = [
+            p.relative_to(out_path).as_posix()
+            for p in sorted(media_root.rglob("*"))
+            if p.is_file()
+        ]
+    return json.dumps(
+        {"stats": stats, "warnings": warnings, "media": media}, ensure_ascii=False
+    )

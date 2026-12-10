@@ -31,6 +31,22 @@ def _parse_dm_dir(chat_dir: Path, tz: ZoneInfo, warnings: list[str]) -> DmChat:
     return parse_chat(chat_dir, tz, warnings)
 
 
+def candidate_names(chats) -> list[str]:
+    """Top-3 most frequent DM senders (the CLI's candidate logic)."""
+    seen = Counter(s for c in chats for s in c.senders)
+    return [s for s, _ in seen.most_common(3)]
+
+
+def candidates(ig_dir: Path, tz: ZoneInfo) -> list[str]:
+    """Candidate ``me`` names from the DM inbox under ``ig_dir``."""
+    inbox = ig_dir / "export" / "your_instagram_activity" / "messages" / "inbox"
+    if not inbox.is_dir():
+        return []
+    warnings: list[str] = []
+    chats = [_parse_dm_dir(d, tz, warnings) for d in sorted(inbox.iterdir()) if d.is_dir()]
+    return candidate_names(chats)
+
+
 def _dms(inbox: Path, me: set[str], year: int, tz: ZoneInfo, anonymize: bool, language: str,
          warnings: list[str], report: dict, private: dict, show_candidates: bool = False) -> dict:
     chats: list[DmChat] = []
@@ -42,8 +58,7 @@ def _dms(inbox: Path, me: set[str], year: int, tz: ZoneInfo, anonymize: bool, la
     private["folders"] = {c.folder for c in chats}
     me_known = bool(me)
     if not me_known:
-        seen = Counter(s for c in chats for s in c.senders)
-        cand = [s for s, _ in seen.most_common(3)]
+        cand = candidate_names(chats)
         names = ", ".join(cand) if show_candidates else "pass --show-candidates to view"
         warnings.append(f"Add your display name to me.instagram in config.yaml; {len(cand)} candidate(s) ({names})")
     elif chats and not any(me & c.senders for c in chats):
