@@ -4,6 +4,8 @@ out/
 config.yaml
 web/public/stats.json
 web/public/media/
+web/public/pyodide/
+web/public/py/
 
 # Dependencies and build outputs
 node_modules/
