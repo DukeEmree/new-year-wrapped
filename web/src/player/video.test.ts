@@ -7,6 +7,7 @@ import {
   filmFilename,
   isValidFilmTiming,
   looksMobile,
+  musicTrimFramesForFirstBeat,
   parseDefaultTrack,
   renderFilmVideo,
   type CanRenderFn,
@@ -213,6 +214,32 @@ describe("renderFilmVideo (injected renderer)", () => {
     const args = seen as unknown as Parameters<RenderFilmFn>[0];
     expect(args.inputProps.music).toBe(true);
     expect(args.audioCodec).toBe("aac");
+  });
+
+  test("musicTrimFrames reaches the Film input props (default-track firstBeat path)", async () => {
+    let seen: Parameters<RenderFilmFn>[0] | null = null;
+    const renderer: RenderFilmFn = async (args) => {
+      seen = args;
+      return { getBlob: async () => new Blob(["v"]) };
+    };
+    // 1.5 s first beat at 30 fps -> 45 frames of trim.
+    expect(musicTrimFramesForFirstBeat(1.5)).toBe(45);
+    expect(musicTrimFramesForFirstBeat(0)).toBe(0);
+    await renderFilmVideo({
+      stats: demoLikeStats(),
+      world: "notifications",
+      profile: "normal",
+      draft: true,
+      bpm: 120,
+      hasAudio: true,
+      musicSrc: "https://example.invalid/default.m4a",
+      musicTrimFrames: musicTrimFramesForFirstBeat(1.5),
+      pick: { container: "mp4", videoCodec: "h264", audioCodec: "aac", extension: "mp4" },
+      renderer,
+    });
+    const args = seen as unknown as Parameters<RenderFilmFn>[0];
+    expect(args.inputProps.musicTrimFrames).toBe(45);
+    expect(args.inputProps.musicSrc).toBe("https://example.invalid/default.m4a");
   });
 
   test("returns the effective pick so the filename matches the rendered container", async () => {

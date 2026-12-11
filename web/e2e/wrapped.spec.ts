@@ -216,6 +216,52 @@ test.describe("browser builder (en)", () => {
     await expect(slideStatus).toHaveAttribute("aria-label", /^Slide 2 of \d+\./, { timeout: 30_000 });
     await guards.assertClean();
   });
+
+  test("fresh wizard session does not inherit files from a previous wizard session", async ({ page }) => {
+    test.setTimeout(600_000);
+    const guards = attachGuards(page);
+    const fx = fixtures();
+
+    await page.goto("/#/create");
+    await page.locator('input[type="file"]').setInputFiles([fx.steamTxt]);
+    await expect(page.getByText("Browser builder ready.")).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByText("Ready", { exact: true })).toHaveCount(1, { timeout: 180_000 });
+
+    // Leave the wizard (it unmounts) and come back: the new wizard instance
+    // starts with an empty file list, and the engine singleton must have
+    // been reset so the previous session's Steam data cannot leak in.
+    await page.goto("/#/");
+    await page.getByRole("link", { name: "Create your own" }).click();
+    await expect(page.getByText("No files yet.")).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator("li", { hasText: "steam-purchases.txt" })).toHaveCount(0);
+
+    await page.locator('input[type="file"]').setInputFiles([fx.whatsappZips[0]]);
+    await expect(page.getByText("Browser builder ready.")).toBeVisible({ timeout: 120_000 });
+    // Only WhatsApp is Ready; Steam from the previous session is gone.
+    await expect(page.getByText("Ready", { exact: true })).toHaveCount(1, { timeout: 180_000 });
+    await expect(page.getByText("Not added", { exact: true })).toHaveCount(4, { timeout: 180_000 });
+
+    await guards.assertClean();
+  });
+
+  test("removing an uploaded file rescans without it", async ({ page }) => {
+    test.setTimeout(600_000);
+    const guards = attachGuards(page);
+    const fx = fixtures();
+
+    await page.goto("/#/create");
+    await page.locator('input[type="file"]').setInputFiles([fx.steamTxt, fx.whatsappZips[0]]);
+    await expect(page.getByText("Browser builder ready.")).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByText("Ready", { exact: true })).toHaveCount(2, { timeout: 180_000 });
+
+    await page.getByRole("button", { name: /Remove steam-purchases\.txt/ }).click();
+    await expect(page.locator("li", { hasText: "steam-purchases.txt" })).toHaveCount(0);
+    // The worker state was rebuilt from the remaining files only.
+    await expect(page.getByText("Ready", { exact: true })).toHaveCount(1, { timeout: 180_000 });
+    await expect(page.getByText("Not added", { exact: true })).toHaveCount(4, { timeout: 180_000 });
+
+    await guards.assertClean();
+  });
 });
 
 test.describe("export guide (en)", () => {

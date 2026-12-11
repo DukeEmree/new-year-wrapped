@@ -57,6 +57,7 @@ let wrappedZipURL = "";
 let ready = false;
 let initPromise: Promise<void> | null = null;
 let unrecognizedCumulative: string[] = [];
+let rejectedCumulative: { name: string; reason: "encrypted-zip" }[] = [];
 let whatsappMountFiles: File[] = [];
 let whatsappMountNames = new Set<string>();
 let whatsappMountIdentities = new Set<string>();
@@ -239,6 +240,7 @@ async function scanNow(): Promise<ScanResult> {
   return {
     platforms: normalizeScan(webModule.scan("/data")),
     unrecognized: [...unrecognizedCumulative],
+    rejected: [...rejectedCumulative],
   };
 }
 
@@ -289,6 +291,9 @@ async function handleMessage(msg: WorkerRequest): Promise<void> {
         for (const name of plan.unrecognized) {
           if (!unrecognizedCumulative.includes(name)) unrecognizedCumulative.push(name);
         }
+        for (const rej of plan.rejected) {
+          if (!rejectedCumulative.some((r) => r.name === rej.name && r.reason === rej.reason)) rejectedCumulative.push(rej);
+        }
         await applyPlan(plan, id);
         send({ type: "scan-result", id, scan: await scanNow() });
         return;
@@ -315,6 +320,7 @@ async function handleMessage(msg: WorkerRequest): Promise<void> {
       }
       case "reset": {
         unrecognizedCumulative = [];
+        rejectedCumulative = [];
         whatsappMountFiles = [];
         whatsappMountNames = new Set<string>();
         whatsappMountIdentities = new Set<string>();

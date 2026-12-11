@@ -150,16 +150,25 @@ class BrowserEngine implements Engine {
     };
   }
 
+  /**
+   * Soft reset: ask the worker to drop the virtual /data tree and all mount
+   * state, keeping the loaded Pyodide runtime (no re-download). The worker
+   * serializes requests FIFO, so a reset issued while init() is in flight
+   * lands after it; awaiting initPromise here first makes that ordering
+   * explicit on the client too. When init failed, nothing file-bearing was
+   * ever loaded, so there is nothing to drop.
+   */
   async reset(): Promise<void> {
-    const worker = this.worker;
-    this.worker = null;
-    const err = new Error("Engine was reset");
-    for (const pending of this.pending.values()) pending.reject(err);
-    this.pending.clear();
-    this.initPromise = null;
-    this.ready = false;
-    this.initCallbacks = [];
-    worker?.terminate();
+    if (!this.worker) return;
+    if (this.initPromise) {
+      try {
+        await this.initPromise;
+      } catch {
+        return;
+      }
+    }
+    if (!this.worker || !this.ready) return;
+    await this.call<WorkerResponse>((id) => ({ type: "reset", id }));
   }
 }
 

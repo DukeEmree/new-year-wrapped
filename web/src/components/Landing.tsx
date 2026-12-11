@@ -6,7 +6,10 @@ import { REPO_URL } from "../links";
 import { hasBuild } from "../store/index";
 import { DeleteDialog } from "./DeleteDialog";
 import { LanguageSwitch } from "./LanguageSwitch";
-import { deleteMyData } from "./deleteData";
+// NOTE: ./deleteData is deliberately NOT imported statically here. It pulls
+// in the engine singleton (mock -> stats zod schema) and slides/media
+// (-> the remotion package), which would bloat the landing entry chunk.
+// It loads on demand only when the user actually confirms a deletion.
 
 const PLATFORM_ROWS = [
   { color: "#25d366", labelKey: "platformWhatsApp" },
@@ -118,6 +121,7 @@ export function Landing() {
         open={confirming}
         onClose={() => setConfirming(false)}
         onConfirm={async () => {
+          const { deleteMyData } = await import("./deleteData");
           await deleteMyData();
           setDataExists(false);
         }}

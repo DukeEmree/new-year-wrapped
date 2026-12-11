@@ -83,5 +83,20 @@ describe("mock engine", () => {
     const scan = await engine.addFiles([]);
     expect(scan.platforms.whatsapp.status).toBe("missing");
     expect(scan.unrecognized).toEqual([]);
+    expect(scan.rejected).toEqual([]);
+  });
+
+  test("reset is soft: the runtime stays loaded (init is a cheap no-op afterwards)", async () => {
+    const engine = fastEngine();
+    await engine.init();
+    await engine.addFiles([new File(["x"], "WhatsApp Chat.zip")]);
+    await engine.reset();
+    const seen: Progress[] = [];
+    await engine.init((p) => seen.push(p));
+    expect(seen).toEqual([{ stage: "runtime", fraction: 1 }]);
+    // And the engine is usable again immediately after the reset.
+    const scan = await engine.addFiles([new File(["x"], "reddit-data.zip")]);
+    expect(scan.platforms.reddit.status).toBe("ready");
+    expect(scan.platforms.whatsapp.status).toBe("missing");
   });
 });

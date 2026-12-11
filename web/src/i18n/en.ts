@@ -172,6 +172,7 @@ export const en = {
     "This permanently removes your built Wrapped (stats and sticker images) from this browser and resets the builder. This can't be undone.",
   deleteCancel: "Keep my data",
   deleteConfirm: "Yes, delete everything",
+  deleteError: "Deletion didn't complete — please try again.",
 
   downloadStats: "Download stats.json",
   downloadPng: "Download PNG",
@@ -236,6 +237,9 @@ export const en = {
   filesBrowse: "Browse files",
   filesSelected: "Selected files",
   filesNone: "No files yet.",
+  removeFile: "Remove {name}",
+  encryptedTitle: "Encrypted ZIP not supported",
+  encryptedBody: "Encrypted ZIPs aren't supported — remove it or add an unencrypted copy:",
   filesRuntimeLoading: "Browser builder is loading in the background…",
   filesRuntimeReady: "Browser builder ready.",
   filesRuntimeError: "The builder could not start.",

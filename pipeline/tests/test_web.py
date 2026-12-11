@@ -148,6 +148,9 @@ def test_web_warnings_mapping_rewrites_cli_hints_and_omits_absent_platforms():
         "Steam: no purchases found in 2026: steam section null",
         "Google Photos: no items found in 2026: google.photos null",
         "Instagram: post_comments_*.json/html not found",
+        # The browser builder cannot upload a "WhatsApp Stickers" folder, so
+        # this CLI hint is unactionable there (WhatsApp itself is present).
+        "Sticker folder not found: WhatsApp Stickers",
     ]
     mapped = web._web_warnings(list(cli))
     # Absent-platform warnings are omitted entirely.
@@ -161,6 +164,7 @@ def test_web_warnings_mapping_rewrites_cli_hints_and_omits_absent_platforms():
     assert any("Who are you?" in w and "match" in w for w in mapped)
     assert not any("config.yaml" in w or "--show-candidates" in w or "me.whatsapp" in w or "me.instagram" in w or "me.reddit" in w for w in mapped)
     assert not any("ffmpeg/ffprobe not found" in w for w in mapped)
+    assert not any(w.startswith("Sticker folder not found") for w in mapped)
     assert "Instagram: post_comments_*.json/html not found" in mapped
 
 

@@ -56,10 +56,15 @@ export type LayoutOp =
   | { kind: "placeholder"; platform: Platform; source: File; entryName: string; destPath: string }
   | { kind: "copyFile"; platform: "steam"; source: File; destPath: string };
 
+/** A file that was recognized but cannot be used, with the reason. */
+export type RejectedFile = { name: string; reason: "encrypted-zip" };
+
 export type LayoutPlan = {
   ops: LayoutOp[];
   /** File names that could not be assigned to any platform. */
   unrecognized: string[];
+  /** Files rejected with a reason (e.g. encrypted archives); the rest of the batch still plans. */
+  rejected: RejectedFile[];
   /** Platforms with at least one recognized input file. */
   platforms: Record<Platform, boolean>;
 };
@@ -122,15 +127,27 @@ export function classifyZipEntries(rawEntries: string[]): Platform | null {
   // Instagram: your_instagram_activity/ is the builder's anchor directory.
   if (segmentLists.some((s) => s.includes("your_instagram_activity"))) return "instagram";
 
-  // Reddit: at least one known GDPR csv at any depth.
-  const basenames = new Set(segmentLists.map((s) => s[s.length - 1]?.toLowerCase()));
-  if ([...basenames].some((b) => REDDIT_CSVS.has(b))) return "reddit";
-
-  // WhatsApp: flat chat export — chat .txt(s) plus media, no platform dirs.
   const hasPlatformDir = segmentLists.some((s) =>
     s.some((seg) => seg === "Takeout" || seg === "your_instagram_activity" || seg === "repositories"),
   );
   const txtCount = entries.filter((e) => e.toLowerCase().endsWith(".txt")).length;
+  // Flat WhatsApp shape: a chat .txt at the zip root, plus media — no platform dirs.
+  const hasRootTxt = segmentLists.some((s) => s.length === 1 && s[0].toLowerCase().endsWith(".txt"));
+  const whatsappShape = !hasPlatformDir && hasRootTxt;
+  // Reddit GDPR exports carry the known csvs at the zip root (or under one
+  // top-level wrapper folder) — that is also the shape the Python builder
+  // reads (data/reddit/export/*.csv; see doctor.py). A chat zip can contain
+  // a shared comments.csv at any depth, so a lone known csv must not claim
+  // a WhatsApp-shaped archive: the root chat .txt wins unless several known
+  // csvs shallowly rule the archive in as a Reddit export.
+  const shallowRedditCsvs = new Set(
+    segmentLists
+      .filter((s) => s.length <= 2)
+      .map((s) => s[s.length - 1]?.toLowerCase())
+      .filter((b) => b !== undefined && REDDIT_CSVS.has(b)),
+  );
+  if (whatsappShape && shallowRedditCsvs.size < 3) return "whatsapp";
+  if (shallowRedditCsvs.size > 0) return "reddit";
   if (!hasPlatformDir && txtCount >= 1) return "whatsapp";
 
   return null;
@@ -253,11 +270,14 @@ export function wrapMountFile(source: File, destName: string, usedNames: Set<str
 
 /**
  * Stable identity for one planned chat upload, used by the worker to tell a
- * re-sent cumulative batch (same destination + size + mtime) from a new,
- * different upload that happens to share a file name.
+ * re-sent cumulative batch (same source file re-planned) from a new,
+ * different upload that happens to share a file name. Keyed on the SOURCE
+ * file (name + size + mtime), not the uniquified destName: a duplicate copy
+ * re-planned into "chat (2).zip" must identity-match the first mount and be
+ * skipped, never mounted (and counted) twice.
  */
 export function mountIdentityKey(op: Extract<LayoutOp, { kind: "mount" }>): string {
-  return `${op.destName} ${op.source.size} ${op.source.lastModified}`;
+  return `${op.source.name}\u0000${op.source.size}\u0000${op.source.lastModified}`;
 }
 
 async function readZipEntries(file: File): Promise<Entry[] | null> {
@@ -274,12 +294,14 @@ async function readZipEntries(file: File): Promise<Entry[] | null> {
 }
 
 /**
- * Plan the virtual layout for a batch of user files. Throws only for
- * encrypted archives; anything else unrecognized lands in `unrecognized`.
+ * Plan the virtual layout for a batch of user files. Never throws for one
+ * bad file: unrecognized files land in `unrecognized`, encrypted archives
+ * in `rejected`, and the rest of the batch still plans.
  */
 export async function planFiles(files: File[]): Promise<LayoutPlan> {
   const ops: LayoutOp[] = [];
   const unrecognized: string[] = [];
+  const rejected: RejectedFile[] = [];
   const platforms: Record<Platform, boolean> = {
     whatsapp: false,
     instagram: false,
@@ -327,7 +349,8 @@ export async function planFiles(files: File[]): Promise<LayoutPlan> {
       continue;
     }
     if (entries.some((e) => e.encrypted)) {
-      throw new Error(`Encrypted ZIP archives are not supported: ${fileName}`);
+      rejected.push({ name: fileName, reason: "encrypted-zip" });
+      continue;
     }
 
     const fileEntries = entries.filter((e) => !e.directory);
@@ -371,5 +394,5 @@ export async function planFiles(files: File[]): Promise<LayoutPlan> {
     });
   }
 
-  return { ops, unrecognized, platforms };
+  return { ops, unrecognized, rejected, platforms };
 }

@@ -51,6 +51,10 @@ _ABSENT_PLATFORM_PREFIXES = (
     "data/google/export/Takeout not found",
     "data/google/photos is empty",
     "data/steam is empty",
+    # The CLI counts stickers from a loose "WhatsApp Stickers" folder next to
+    # the chat zips; the browser builder only ever receives chat ZIPs, so
+    # this warning would fire on every browser build and is unactionable.
+    "Sticker folder not found:",
 )
 
 _CANDIDATE_RE = {

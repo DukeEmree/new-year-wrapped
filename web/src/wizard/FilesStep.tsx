@@ -1,7 +1,8 @@
 import { useRef, useState, type DragEvent } from "react";
 import type { Platform, PlatformStatus } from "../engine/types";
 import { guideHref, markGuideOrigin } from "../guide/route";
-import { useI18n } from "../i18n/index";
+import { fill, useI18n } from "../i18n/index";
+import { createPastedSteamFile } from "./files";
 import type { WizardAction, WizardState } from "./reducer";
 
 const PLATFORM_META: { id: Platform; label: string; color: string; helpKey: "helpWhatsApp" | "helpInstagram" | "helpReddit" | "helpGoogle" | "helpSteam" }[] = [
@@ -16,6 +17,7 @@ export function FilesStep({
   state,
   dispatch,
   onFiles,
+  onRemoveFile,
   onRetryRuntime,
   scanError,
   onRetryScan,
@@ -23,6 +25,7 @@ export function FilesStep({
   state: WizardState;
   dispatch: React.Dispatch<WizardAction>;
   onFiles: (files: File[]) => void;
+  onRemoveFile: (index: number) => void;
   onRetryRuntime: () => void;
   scanError: string | null;
   onRetryScan: () => void;
@@ -43,7 +46,9 @@ export function FilesStep({
   const useSteamText = () => {
     const text = state.steamText.trim();
     if (!text) return;
-    onFiles([new File([text], "steam-purchase-history.txt", { type: "text/plain" })]);
+    // Marked pasted file: pressing this again replaces the previous paste
+    // instead of adding a second Steam txt (see wizard/files.ts).
+    onFiles([createPastedSteamFile(text)]);
   };
 
   return (
@@ -125,8 +130,19 @@ export function FilesStep({
         ) : (
           <ul className="mt-2 flex flex-col gap-1.5 text-sm">
             {state.files.map((f, i) => (
-              <li key={`${f.name}-${i}`} className="truncate rounded-xl bg-paper/5 px-3 py-2">
-                {f.name} <span className="text-paper-dim">({Math.round(f.size / 1024)} KB)</span>
+              <li key={`${f.name}-${i}`} className="flex items-center gap-2 rounded-xl bg-paper/5 px-3 py-2">
+                <span className="min-w-0 flex-1 truncate">
+                  {f.name} <span className="text-paper-dim">({Math.round(f.size / 1024)} KB)</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onRemoveFile(i)}
+                  aria-label={fill(t.removeFile, { name: f.name })}
+                  title={fill(t.removeFile, { name: f.name })}
+                  className="shrink-0 rounded-full px-2 py-0.5 font-bold text-paper-dim transition-colors hover:bg-paper/15 hover:text-paper"
+                >
+                  <span aria-hidden="true">×</span>
+                </button>
               </li>
             ))}
           </ul>
@@ -174,6 +190,18 @@ export function FilesStep({
           {t.guideLink}
         </a>
       </section>
+
+      {state.scan?.rejected && state.scan.rejected.length > 0 && (
+        <section aria-label={t.encryptedTitle} className="rounded-2xl bg-red-500/10 p-4">
+          <h3 className="font-semibold text-red-200">{t.encryptedTitle}</h3>
+          <p className="mt-1 text-sm text-paper-dim">{t.encryptedBody}</p>
+          <ul className="mt-2 list-disc pl-5 text-sm">
+            {state.scan.rejected.map((r) => (
+              <li key={`${r.name}-${r.reason}`}>{r.name}</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {state.scan && state.scan.unrecognized.length > 0 && (
         <section aria-label={t.unrecognizedTitle} className="rounded-2xl bg-amber-400/10 p-4">

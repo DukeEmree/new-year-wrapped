@@ -74,7 +74,7 @@ export function createMockEngine(opts: MockEngineOptions = {}): Engine {
         ];
       }),
     ) as ScanResult["platforms"];
-    return { platforms, unrecognized };
+    return { platforms, unrecognized, rejected: [] };
   }
 
   return {
@@ -138,8 +138,9 @@ export function createMockEngine(opts: MockEngineOptions = {}): Engine {
     },
 
     async reset() {
+      // Soft reset (matches the real engine): files are dropped but the
+      // simulated runtime stays loaded, so init() stays a cheap no-op.
       files.length = 0;
-      initialized = false;
     },
   };
 }

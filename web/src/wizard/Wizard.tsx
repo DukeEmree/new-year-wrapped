@@ -3,6 +3,8 @@ import { engine } from "../engine/index";
 import { useI18n } from "../i18n/index";
 import { saveBuild } from "../store/index";
 import { STEP_IDS, buildConfigFromState, buildSignature, canProceed, initialWizardState, wizardReducer } from "./reducer";
+import { mergeWizardFiles } from "./files";
+import { finishBuildResult } from "./buildFinish";
 import { shouldLoadCandidates, whoLookupAfterInvalidation } from "./whoLookup";
 import { FilesStep } from "./FilesStep";
 import { YearStep } from "./YearStep";
@@ -37,33 +39,69 @@ export function Wizard() {
       .catch(() => dispatch({ type: "RUNTIME_ERROR" }));
   }, []);
 
-  // Engine runtime starts loading in the background as soon as the wizard opens.
-  useEffect(() => {
-    startRuntime();
-  }, [startRuntime]);
-
-  const runScan = useCallback((files: File[]) => {
-    // Only the latest scan may dispatch: an older request finishing last
-    // must not overwrite the scan for the current file set.
-    const seq = ++scanSeqRef.current;
-    setScanError(null);
-    engine
-      .addFiles(files, (p) => {
-        if (scanSeqRef.current === seq) dispatch({ type: "RUNTIME_PROGRESS", progress: p });
-      })
-      .then((scan) => {
-        if (scanSeqRef.current === seq) dispatch({ type: "SET_SCAN", scan });
-      })
-      .catch((e: unknown) => {
-        if (scanSeqRef.current === seq) setScanError(errMessage(e));
-      });
+  // All engine file operations (mount reset, scans, remove+rescan) run
+  // through this chain so they can never overtake each other: a scan issued
+  // right after a reset must not reach the worker before the reset does.
+  const fileOpChainRef = useRef<Promise<void>>(Promise.resolve());
+  const enqueueFileOp = useCallback((op: () => Promise<unknown>) => {
+    const run = fileOpChainRef.current.then(op, op);
+    fileOpChainRef.current = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
   }, []);
+
+  // Engine runtime starts loading in the background as soon as the wizard opens.
+  // The engine is a singleton: a FRESH wizard (e.g. back from #/play) starts
+  // with an empty file list, so drop the previous session's /data + mounts
+  // first — otherwise the next scan/build silently includes old exports.
+  // reset() is soft (the worker keeps its loaded runtime) and is queued
+  // ahead of every scan via enqueueFileOp.
+  useEffect(() => {
+    void enqueueFileOp(() => engine.reset()).catch(() => undefined);
+    startRuntime();
+  }, [startRuntime, enqueueFileOp]);
+
+  const runScan = useCallback(
+    (files: File[], opts?: { resetFirst?: boolean }) => {
+      // Only the latest scan may dispatch: an older request finishing last
+      // must not overwrite the scan for the current file set.
+      const seq = ++scanSeqRef.current;
+      setScanError(null);
+      enqueueFileOp(async () => {
+        if (opts?.resetFirst) await engine.reset();
+        return engine.addFiles(files, (p) => {
+          if (scanSeqRef.current === seq) dispatch({ type: "RUNTIME_PROGRESS", progress: p });
+        });
+      })
+        .then((scan) => {
+          if (scanSeqRef.current === seq) dispatch({ type: "SET_SCAN", scan: scan as Awaited<ReturnType<typeof engine.addFiles>> });
+        })
+        .catch((e: unknown) => {
+          if (scanSeqRef.current === seq) setScanError(errMessage(e));
+        });
+    },
+    [enqueueFileOp],
+  );
 
   const addFiles = useCallback(
     (newFiles: File[]) => {
-      const all = [...stateRef.current.files, ...newFiles];
+      const all = mergeWizardFiles(stateRef.current.files, newFiles);
+      if (all === stateRef.current.files) return; // pure re-selection: no-op
       dispatch({ type: "SET_FILES", files: all });
       runScan(all);
+    },
+    [runScan],
+  );
+
+  const removeFile = useCallback(
+    (index: number) => {
+      const remaining = stateRef.current.files.filter((_, i) => i !== index);
+      dispatch({ type: "SET_FILES", files: remaining });
+      // Removing a file must rebuild the worker's /data to match: reset
+      // (soft, no runtime reload) then rescan the remaining files.
+      runScan(remaining, { resetFirst: true });
     },
     [runScan],
   );
@@ -116,8 +154,14 @@ export function Wizard() {
     engine
       .build(cfg, (p) => dispatch({ type: "BUILD_PROGRESS", progress: p }))
       .then(async (result) => {
-        await saveBuild({ result, config: cfg, savedAt: Date.now() });
-        if (isStale()) dispatch({ type: "BUILD_STALE" });
+        // Staleness is checked BEFORE saving: a build finished for answers
+        // the user has since changed (e.g. anonymize flipped on mid-build)
+        // must never overwrite the saved build in IndexedDB.
+        const outcome = await finishBuildResult(result, {
+          isStale,
+          save: (r) => saveBuild({ result: r, config: cfg, savedAt: Date.now() }),
+        });
+        if (outcome === "stale") dispatch({ type: "BUILD_STALE" });
         else dispatch({ type: "BUILD_DONE", warnings: result.warnings });
       })
       .catch((e: unknown) => {
@@ -134,6 +178,7 @@ export function Wizard() {
             state={state}
             dispatch={dispatch}
             onFiles={addFiles}
+            onRemoveFile={removeFile}
             onRetryRuntime={startRuntime}
             scanError={scanError}
             onRetryScan={() => runScan(stateRef.current.files)}

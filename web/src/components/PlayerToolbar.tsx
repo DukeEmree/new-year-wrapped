@@ -36,12 +36,9 @@ function useLooksMobile(): boolean {
 
 function downloadStats(stats: Stats): void {
   const blob = new Blob([JSON.stringify(stats, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "stats.json";
-  a.click();
-  URL.revokeObjectURL(url);
+  // saveBlob revokes the object URL on a delay: revoking immediately after
+  // click() can cancel the download in Firefox before it starts.
+  saveBlob(blob, "stats.json");
 }
 
 function errText(err: unknown): string {

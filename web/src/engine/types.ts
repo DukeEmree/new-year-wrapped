@@ -14,6 +14,12 @@ export type ScanResult = {
   platforms: Record<Platform, { status: PlatformStatus; detail: Record<string, number | string | boolean | null> }>;
   /** Uploaded files that could not be assigned to any platform (file names only, shown to the user locally). */
   unrecognized: string[];
+  /**
+   * Files that were recognized but cannot be used, each with a reason
+   * (currently only encrypted ZIP archives). Optional for older producers;
+   * the worker always sends it (possibly empty).
+   */
+  rejected?: { name: string; reason: "encrypted-zip" }[];
 };
 
 /** Candidate "me" identities detected in the exports. Real names: shown to the local user only, never logged or sent anywhere. */
@@ -52,6 +58,10 @@ export interface Engine {
   addFiles(files: File[], onProgress?: (p: Progress) => void): Promise<ScanResult>;
   candidates(cfg: Pick<BuildConfig, "year" | "timezone">): Promise<Candidates>;
   build(cfg: BuildConfig, onProgress?: (p: Progress) => void): Promise<BuildResult>;
-  /** Drop every uploaded file and all in-memory state; terminates the worker. */
+  /**
+   * Drop every uploaded file and all in-memory file state, so the engine
+   * matches an empty file list. The real engine keeps its loaded runtime
+   * (no Pyodide re-download); only the virtual /data tree is rebuilt.
+   */
   reset(): Promise<void>;
 }

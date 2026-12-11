@@ -68,9 +68,21 @@ def normalize_lower(text: str, language: str = "auto") -> str:
     return text.replace("İ", "i").lower()
 
 
+# Every emoji sequence the `emoji` package knows contains at least one
+# non-ASCII character from this set. Text without any of them cannot hold an
+# emoji, so the (slow, per-character) emoji tokenizer is skipped for it.
+# (A frozenset is ~100x faster here than a regex character class.)
+_EMOJI_CHARS = frozenset(c for k in emoji.EMOJI_DATA for c in k if not c.isascii())
+
+
+def _may_have_emoji(text: str) -> bool:
+    return not _EMOJI_CHARS.isdisjoint(text)
+
+
 def words(text: str, language: str = "auto") -> list[str]:
     text = _MENTION_RE.sub(" ", _URL_RE.sub(" ", text))
-    text = emoji.replace_emoji(text, " ")
+    if _may_have_emoji(text):
+        text = emoji.replace_emoji(text, " ")
     stop = stopwords_for(language)
     out = []
     for w in _WORD_RE.findall(normalize_lower(text, language)):
@@ -80,6 +92,8 @@ def words(text: str, language: str = "auto") -> list[str]:
 
 
 def emojis(text: str) -> list[str]:
+    if not _may_have_emoji(text):
+        return []
     return [e["emoji"] for e in emoji.emoji_list(text)]
 
 

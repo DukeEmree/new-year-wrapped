@@ -128,6 +128,11 @@ export function isValidFilmTiming(bpm: number, firstBeatSec: number): boolean {
   return Number.isFinite(bpm) && bpm >= 40 && bpm <= 240 && Number.isFinite(firstBeatSec) && firstBeatSec >= 0;
 }
 
+/** Frames to trim from the start of a music source whose first beat is at `firstBeatSec`. */
+export function musicTrimFramesForFirstBeat(firstBeatSec: number): number {
+  return Math.round(firstBeatSec * FPS);
+}
+
 /** Slide ids + beat-synced duration for a film at a runtime BPM (mirrors Root.tsx). */
 export function computeFilmPlan(stats: Stats, world: World, profileId: VideoProfileId, bpm: number): FilmPlan {
   const ids = playableSlides(stats).filter((s) => s.shows(world)).map((s) => s.id);
@@ -229,6 +234,8 @@ export async function renderFilmVideo(opts: {
   bpm: number;
   hasAudio: boolean;
   musicSrc?: string;
+  /** Frames trimmed from the music source start (a track whose first beat is not at 0). */
+  musicTrimFrames?: number;
   pick: OutputPick;
   signal?: AbortSignal;
   onProgress?: (progress: number) => void;
@@ -267,6 +274,7 @@ export async function renderFilmVideo(opts: {
       profile: opts.profile,
       bpm: opts.bpm,
       ...(opts.musicSrc ? { musicSrc: opts.musicSrc } : {}),
+      ...(opts.musicTrimFrames ? { musicTrimFrames: opts.musicTrimFrames } : {}),
     },
     scale: opts.draft ? 0.5 : 1,
     container: pick.container,

@@ -9,6 +9,7 @@ import {
   isValidFilmTiming,
   loadDefaultTrack,
   looksMobile,
+  musicTrimFramesForFirstBeat,
   renderFilmVideo,
   type DefaultTrack,
   type OutputPick,
@@ -260,6 +261,7 @@ export function VideoExportDialog({
     let bpm = effectiveBpm;
     let hasAudio = hasAudioIntent;
     let musicSrc: string | undefined;
+    let musicTrimFrames: number | undefined;
     const urls: string[] = [];
     try {
       if (musicMode === "custom") {
@@ -277,6 +279,10 @@ export function VideoExportDialog({
         if (!defaultTrack) throw new Error(defaultTrackError ?? t.videoPickSongFirst);
         bpm = defaultTrack.bpm;
         musicSrc = new URL(`music-default/${defaultTrack.file}`, window.location.href).href;
+        // The bundled track is played from its first beat (same trim the
+        // custom-song path applies by cutting the WAV): swapping in a track
+        // whose firstBeat is not 0 must not break the beat sync.
+        musicTrimFrames = musicTrimFramesForFirstBeat(defaultTrack.firstBeat);
       } else {
         hasAudio = false;
         bpm = SILENT_FILM_BPM;
@@ -297,6 +303,7 @@ export function VideoExportDialog({
         bpm,
         hasAudio,
         musicSrc,
+        musicTrimFrames,
         pick: effectiveSupport.pick,
         signal: controller.signal,
         onProgress: (p) => setProgress(Math.min(1, Math.max(0, p))),

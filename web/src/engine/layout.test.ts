@@ -49,6 +49,21 @@ describe("pure helpers", () => {
     expect(classifyZipEntries(["random.bin", "notes.md"])).toBeNull();
   });
 
+  test("WhatsApp chat containing a shared comments.csv is not misclassified as Reddit", () => {
+    expect(classifyZipEntries(["WhatsApp Chat with Alex.txt", "comments.csv", "IMG-20260101-WA0001.jpg"])).toBe(
+      "whatsapp",
+    );
+    expect(classifyZipEntries(["_chat.txt", "comments.csv"])).toBe("whatsapp");
+  });
+
+  test("real Reddit GDPR shape (known csvs at root) still classifies as Reddit", () => {
+    expect(
+      classifyZipEntries(["comments.csv", "posts.csv", "comment_votes.csv", "post_votes.csv", "chat_history.csv"]),
+    ).toBe("reddit");
+    // One top-level wrapper folder is still Reddit (existing nested case).
+    expect(classifyZipEntries(["export/comments.csv", "export/posts.csv", "export/sub-thing/extra.txt"])).toBe("reddit");
+  });
+
   test("text vs placeholder classification", () => {
     expect(isTextEntry("a/b.json")).toBe(true);
     expect(isTextEntry("a/b.HTML")).toBe(true);
@@ -234,9 +249,14 @@ describe("planFiles", () => {
     expect(dests(plan.ops)[0]).not.toContain("..");
   });
 
-  test("encrypted zip raises a clear error", async () => {
-    const file = await makeZip({ "Takeout/x.json": "{}" }, { password: "secret" });
-    await expect(planFiles([file])).rejects.toThrow(/Encrypted ZIP/);
+  test("encrypted zip is rejected per-file and the rest of the batch still plans", async () => {
+    const encrypted = await makeZip({ "Takeout/x.json": "{}" }, { name: "locked.zip", password: "secret" });
+    const good = await makeZip({ "WhatsApp Chat with Alex.txt": WA_CHAT_EN }, { name: "chat.zip" });
+    const plan = await planFiles([encrypted, good]);
+    expect(plan.rejected).toEqual([{ name: "locked.zip", reason: "encrypted-zip" }]);
+    expect(plan.platforms.whatsapp).toBe(true);
+    expect(plan.ops).toHaveLength(1);
+    expect(plan.ops[0].kind).toBe("mount");
   });
 
   test("zip64 archives are read via the central directory", async () => {
@@ -281,5 +301,14 @@ describe("wrapMountFile (WORKERFS names)", () => {
     const b = new File(["zip-b-longer"], "chat.zip", { lastModified: 2000 });
     expect(mountIdentityKey(op(a))).toBe(mountIdentityKey(op(aAgain)));
     expect(mountIdentityKey(op(a))).not.toBe(mountIdentityKey(op(b)));
+  });
+
+  test("mount identity ignores the uniquified destName (same source re-sent mounts once)", () => {
+    const source = new File(["zip-a"], "chat.zip", { lastModified: 1000 });
+    const opWith = (destName: string) =>
+      ({ kind: "mount", platform: "whatsapp", source, mountDir: "/data/whatsapp/chats", destName, synthFromTxt: false }) as LayoutOp;
+    // A duplicate copy in a later cumulative batch gets destName "chat (2).zip"
+    // from planFiles uniquification; it must still identity-match the first.
+    expect(mountIdentityKey(opWith("chat.zip"))).toBe(mountIdentityKey(opWith("chat (2).zip")));
   });
 });

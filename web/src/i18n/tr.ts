@@ -175,6 +175,7 @@ export const tr: Dictionary = {
     "Bu işlem, oluşturduğun Wrapped'ı (istatistikler ve çıkartma görselleri dahil) bu tarayıcıdan kalıcı olarak siler ve oluşturucuyu sıfırlar. Bu geri alınamaz.",
   deleteCancel: "Verilerim kalsın",
   deleteConfirm: "Evet, her şeyi sil",
+  deleteError: "Silme işlemi tamamlanamadı — lütfen tekrar dene.",
 
   downloadStats: "stats.json indir",
   downloadPng: "PNG indir",
@@ -239,6 +240,9 @@ export const tr: Dictionary = {
   filesBrowse: "Dosya seç",
   filesSelected: "Seçili dosyalar",
   filesNone: "Henüz dosya yok.",
+  removeFile: "{name} dosyasını kaldır",
+  encryptedTitle: "Şifreli ZIP desteklenmiyor",
+  encryptedBody: "Şifreli ZIP'ler desteklenmiyor — kaldır ya da şifresiz bir kopya ekle:",
   filesRuntimeLoading: "Tarayıcı oluşturucusu arka planda yükleniyor…",
   filesRuntimeReady: "Tarayıcı oluşturucusu hazır.",
   filesRuntimeError: "Oluşturucu başlatılamadı.",
