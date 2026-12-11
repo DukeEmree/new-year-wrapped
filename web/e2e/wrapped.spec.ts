@@ -4,6 +4,7 @@ import path from "node:path";
 import { BlobReader, ZipReader } from "@zip.js/zip.js";
 import { expect, test } from "@playwright/test";
 import { DB_NAME, DB_VERSION, STORE as BUILD_STORE } from "../src/store/index";
+import { isBoxInsideViewport } from "../src/components/playerToolbarSheet";
 import {
   attachGuards,
   audioFilesInDistMusic,
@@ -526,6 +527,75 @@ test.describe("video export (demo)", () => {
 
   test("production build ships no personal music from public/music/", async () => {
     expect(audioFilesInDistMusic()).toEqual([]);
+  });
+});
+
+test.describe("mobile player toolbar (demo)", () => {
+  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+
+  test("compact trigger opens a bottom sheet with every action inside the viewport", async ({ page }) => {
+    test.setTimeout(300_000);
+    const guards = attachGuards(page);
+    await page.goto("/#/demo");
+    await page.getByRole("button", { name: "Start" }).waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Start" }).click();
+    const slideStatus = page.locator('[aria-label^="Slide "]');
+    await expect(slideStatus).toHaveAttribute("aria-label", /^Slide 1 of \d+\./);
+
+    // The page itself must not overflow horizontally on a phone.
+    const dims = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+    }));
+    expect(dims.scrollWidth).toBeLessThanOrEqual(dims.innerWidth);
+
+    // Below sm there is a single compact trigger, fully inside the viewport.
+    const trigger = page.getByRole("button", { name: "Share / Export" });
+    await expect(trigger).toBeVisible({ timeout: 30_000 });
+    const triggerBox = await trigger.boundingBox();
+    expect(triggerBox).not.toBeNull();
+    expect(isBoxInsideViewport(triggerBox as NonNullable<typeof triggerBox>, dims.viewport)).toBe(true);
+    await trigger.tap();
+
+    // The sheet lists EVERY toolbar action, each fully inside the viewport.
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toBeVisible({ timeout: 30_000 });
+    for (const name of ["Download PNG", "Download MP4", "Download all (ZIP)", "Export video", "Download stats.json"]) {
+      const row = sheet.getByRole("button", { name });
+      await expect(row, name).toBeVisible();
+      const box = await row.boundingBox();
+      expect(box, name).not.toBeNull();
+      expect(isBoxInsideViewport(box as NonNullable<typeof box>, dims.viewport), name).toBe(true);
+    }
+    const home = sheet.getByRole("link", { name: "Home" });
+    await expect(home).toBeVisible();
+    const homeBox = await home.boundingBox();
+    expect(homeBox).not.toBeNull();
+    expect(isBoxInsideViewport(homeBox as NonNullable<typeof homeBox>, dims.viewport)).toBe(true);
+    for (const name of ["Notifications", "Wrapped", "Passport"]) {
+      const radio = sheet.getByRole("radio", { name });
+      await expect(radio, name).toBeVisible();
+      const box = await radio.boundingBox();
+      expect(box, name).not.toBeNull();
+      expect(isBoxInsideViewport(box as NonNullable<typeof box>, dims.viewport), name).toBe(true);
+    }
+
+    // Switching theme from the sheet works (and closes the sheet).
+    await sheet.getByRole("radio", { name: "Wrapped" }).click();
+    await expect(sheet).toBeHidden();
+    expect(page.url()).toContain("theme=wrapped");
+    await trigger.tap();
+    await expect(sheet.getByRole("radio", { name: "Wrapped" })).toHaveAttribute("aria-checked", "true");
+
+    // Download stats.json from the sheet triggers a real download and closes it.
+    const downloadPromise = page.waitForEvent("download", { timeout: 60_000 });
+    await sheet.getByRole("button", { name: "Download stats.json" }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe("stats.json");
+    await expect(sheet).toBeHidden();
+
+    await guards.assertClean();
   });
 });
 

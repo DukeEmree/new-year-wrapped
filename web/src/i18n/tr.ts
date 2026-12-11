@@ -276,6 +276,7 @@ export const tr: Dictionary = {
   videoError: "Video dışa aktarma başarısız oldu. {error}",
   videoUnsupported: "Video dışa aktarma için masaüstü Chrome ya da Edge gerekir (WebCodecs zorunlu). PNG dışa aktarma her yerde çalışır.",
   themeLabel: "Tema",
+  shareExport: "Paylaş / Dışa aktar",
 
   demoErrorTitle: "Wrapped açılamadı.",
   playErrorTitle: "Wrapped'ın yüklenemedi.",

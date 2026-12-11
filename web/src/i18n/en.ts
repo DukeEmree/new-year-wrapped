@@ -273,6 +273,7 @@ export const en = {
   videoError: "Video export failed. {error}",
   videoUnsupported: "Video export needs desktop Chrome or Edge (WebCodecs is required). PNG export still works everywhere.",
   themeLabel: "Theme",
+  shareExport: "Share / Export",
 
   demoErrorTitle: "Could not open your Wrapped.",
   playErrorTitle: "Your Wrapped could not be loaded.",
