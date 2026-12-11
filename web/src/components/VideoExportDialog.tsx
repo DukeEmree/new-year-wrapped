@@ -18,6 +18,8 @@ import {
 import { decodeAndAnalyzeSong, encodeTrimmedWav, type DecodedSong } from "../player/userMusic";
 import type { Stats } from "../stats";
 import type { World } from "../slides/world";
+import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
+import { Progress } from "./ui/progress";
 
 /**
  * In-browser film export dialog (lazy chunk — the toolbar dynamic-imports
@@ -52,13 +54,13 @@ function errText(err: unknown): string {
 }
 
 const radioLabel = "flex cursor-pointer items-center gap-2 text-sm font-medium";
-const fieldLabel = "block text-[12px] font-bold tracking-wide text-ink/60 uppercase";
+const fieldLabel = "block text-[12px] font-bold tracking-wide text-muted-foreground uppercase";
 const textInput =
-  "mt-1 w-full rounded-xl border border-ink/15 bg-white/80 px-3 py-2 text-sm font-medium text-ink outline-none focus:border-ink/40";
+  "mt-1 w-full rounded-xl border border-input bg-background/60 px-3 py-2 text-sm font-medium text-foreground outline-none focus:border-ring";
 const pillBtn =
-  "rounded-full bg-ink px-4 py-2 text-sm font-semibold text-paper transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex cursor-pointer items-center rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40";
 const ghostBtn =
-  "rounded-full bg-ink/10 px-4 py-2 text-sm font-semibold transition-colors hover:bg-ink/20 disabled:cursor-not-allowed disabled:opacity-40";
+  "rounded-full border border-border bg-muted px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40";
 
 export function VideoExportDialog({
   stats,
@@ -348,18 +350,30 @@ export function VideoExportDialog({
   const canStart = !rendering && effectiveSupport.status === "ready" && !analyzing && customTimingValid && (musicMode !== "custom" || (!!decoded && !songError));
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink/80 p-4 backdrop-blur-sm" role="presentation" onClick={close}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="video-export-title"
-        className="w-full max-w-lg rounded-3xl bg-paper p-6 text-ink shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) close();
+      }}
+    >
+      <DialogContent
+        showCloseButton={false}
+        aria-describedby={undefined}
+        className="block max-w-lg"
+        onEscapeKeyDown={(e) => {
+          if (rendering) e.preventDefault();
+        }}
+        onPointerDownOutside={(e) => {
+          if (rendering) e.preventDefault();
+        }}
+        onInteractOutside={(e) => {
+          if (rendering) e.preventDefault();
+        }}
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 id="video-export-title" className="text-2xl font-extrabold tracking-[-0.02em]">
+          <DialogTitle id="video-export-title" className="font-poster text-2xl font-extrabold tracking-tight">
             {t.videoDialogTitle}
-          </h2>
+          </DialogTitle>
           <button type="button" onClick={close} disabled={rendering} className={`${ghostBtn} shrink-0`} aria-label={t.close}>
             {t.close}
           </button>
@@ -369,20 +383,20 @@ export function VideoExportDialog({
           <legend className={fieldLabel}>{t.videoFilmType}</legend>
           <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5" role="radiogroup" aria-label={t.videoFilmType}>
             <label className={radioLabel}>
-              <input type="radio" name="video-film-type" checked={profile === "normal"} onChange={() => setProfile("normal")} />
-              {t.videoFilmNormal} <span className="text-ink/50">({formatDuration(planNormal.durationSec)})</span>
+              <input className="accent-primary" type="radio" name="video-film-type" checked={profile === "normal"} onChange={() => setProfile("normal")} />
+              {t.videoFilmNormal} <span className="text-muted-foreground">({formatDuration(planNormal.durationSec)})</span>
             </label>
             <label className={radioLabel}>
-              <input type="radio" name="video-film-type" checked={profile === "fast"} onChange={() => setProfile("fast")} />
-              {t.videoFilmFast} <span className="text-ink/50">({formatDuration(planFast.durationSec)})</span>
+              <input className="accent-primary" type="radio" name="video-film-type" checked={profile === "fast"} onChange={() => setProfile("fast")} />
+              {t.videoFilmFast} <span className="text-muted-foreground">({formatDuration(planFast.durationSec)})</span>
             </label>
           </div>
-          <p className="mt-1 text-xs text-ink/60">{fill(t.videoDuration, { time: formatDuration(plan.durationSec) })}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{fill(t.videoDuration, { time: formatDuration(plan.durationSec) })}</p>
         </fieldset>
 
         <div className="mt-4">
           <label className={radioLabel}>
-            <input type="checkbox" checked={teaser} disabled={rendering} onChange={(e) => setTeaser(e.target.checked)} />
+            <input className="accent-primary" type="checkbox" checked={teaser} disabled={rendering} onChange={(e) => setTeaser(e.target.checked)} />
             {t.videoTeaserIntro}
           </label>
         </div>
@@ -391,11 +405,11 @@ export function VideoExportDialog({
           <legend className={fieldLabel}>{t.videoQuality}</legend>
           <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5" role="radiogroup" aria-label={t.videoQuality}>
             <label className={radioLabel}>
-              <input type="radio" name="video-quality" checked={draft} onChange={() => setDraft(true)} />
+              <input className="accent-primary" type="radio" name="video-quality" checked={draft} onChange={() => setDraft(true)} />
               {t.videoDraft}
             </label>
             <label className={radioLabel}>
-              <input type="radio" name="video-quality" checked={!draft} onChange={() => setDraft(false)} />
+              <input className="accent-primary" type="radio" name="video-quality" checked={!draft} onChange={() => setDraft(false)} />
               {t.videoFull}
             </label>
           </div>
@@ -405,22 +419,22 @@ export function VideoExportDialog({
           <legend className={fieldLabel}>{t.videoMusic}</legend>
           <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5" role="radiogroup" aria-label={t.videoMusic}>
             <label className={radioLabel}>
-              <input type="radio" name="video-music" checked={musicMode === "default"} onChange={() => setMusicMode("default")} />
+              <input className="accent-primary" type="radio" name="video-music" checked={musicMode === "default"} onChange={() => setMusicMode("default")} />
               {t.videoMusicDefault}
             </label>
             <label className={radioLabel}>
-              <input type="radio" name="video-music" checked={musicMode === "custom"} onChange={() => setMusicMode("custom")} />
+              <input className="accent-primary" type="radio" name="video-music" checked={musicMode === "custom"} onChange={() => setMusicMode("custom")} />
               {t.videoMusicCustom}
             </label>
             <label className={radioLabel}>
-              <input type="radio" name="video-music" checked={musicMode === "none"} onChange={() => setMusicMode("none")} />
+              <input className="accent-primary" type="radio" name="video-music" checked={musicMode === "none"} onChange={() => setMusicMode("none")} />
               {t.videoMusicNone}
             </label>
           </div>
         </fieldset>
 
         {musicMode === "custom" && (
-          <div className="mt-4 rounded-2xl bg-ink/5 p-4">
+          <div className="mt-4 rounded-2xl bg-background/50 p-4">
             <label className={pillBtn} htmlFor="video-song-input">
               {t.videoChooseSong}
             </label>
@@ -433,15 +447,15 @@ export function VideoExportDialog({
               onChange={(e) => void onSongFile(e.target.files?.[0])}
             />
             {songFileName && <span className="ml-3 text-sm font-medium break-all">{songFileName}</span>}
-            {analyzing && <p className="mt-2 text-sm text-ink/70">{t.videoAnalyzing}</p>}
+            {analyzing && <p className="mt-2 text-sm text-muted-foreground">{t.videoAnalyzing}</p>}
             {songError && (
-              <p role="alert" className="mt-2 text-sm font-semibold text-red-700">
+              <p role="alert" className="mt-2 text-sm font-semibold text-red-300">
                 {songError}
               </p>
             )}
             {decoded && !analyzing && (
               <>
-                <p className="mt-2 text-sm text-ink/70">
+                <p className="mt-2 text-sm text-muted-foreground">
                   {fill(t.videoDetected, { bpm: Math.round(decoded.bpm), sec: decoded.firstBeatSec.toFixed(2) })}
                 </p>
                 <div className="mt-3 grid grid-cols-2 gap-3">
@@ -482,14 +496,14 @@ export function VideoExportDialog({
         )}
 
         {effectiveSupport.status === "unsupported" && (
-          <p role="alert" className="mt-4 rounded-2xl bg-amber-100 px-4 py-3 text-sm font-semibold text-amber-900">
+          <p role="alert" className="mt-4 rounded-2xl border border-amber-300/30 bg-amber-400/10 px-4 py-3 text-sm font-semibold text-amber-200">
             {t.videoUnsupported}
           </p>
         )}
-        {effectiveSupport.status === "checking" && <p className="mt-4 text-sm text-ink/60">{t.loading}</p>}
+        {effectiveSupport.status === "checking" && <p className="mt-4 text-sm text-muted-foreground">{t.loading}</p>}
 
         {notice && (
-          <p role="status" className="mt-4 text-sm font-semibold text-ink/70">
+          <p role="status" className="mt-4 text-sm font-semibold text-muted-foreground">
             {notice}
           </p>
         )}
@@ -498,22 +512,20 @@ export function VideoExportDialog({
           <div className="mt-5">
             <div className="flex items-baseline justify-between text-sm font-semibold">
               <span role="status">{fill(t.videoRendering, { pct })}</span>
-              {etaSec !== null && <span className="text-ink/60">{fill(t.videoEta, { eta: formatClock(etaSec) })}</span>}
+              {etaSec !== null && <span className="text-muted-foreground">{fill(t.videoEta, { eta: formatClock(etaSec) })}</span>}
             </div>
-            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-ink/10" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-              <div className="h-full rounded-full bg-ink transition-[width] duration-200" style={{ width: `${pct}%` }} />
-            </div>
-            <p className="mt-2 text-xs text-ink/60">{t.videoKeepOpen}</p>
+            <Progress value={pct} className="mt-2" />
+            <p className="mt-2 text-xs text-muted-foreground">{t.videoKeepOpen}</p>
           </div>
         )}
 
         {phase === "done" && result && (
-          <p role="status" className="mt-4 rounded-2xl bg-emerald-100 px-4 py-3 text-sm font-semibold text-emerald-900">
+          <p role="status" className="mt-4 rounded-2xl border border-emerald-300/30 bg-emerald-400/10 px-4 py-3 text-sm font-semibold text-emerald-200">
             {fill(t.videoDone, { filename: result.filename, size: formatSize(result.blob.size) })}
           </p>
         )}
         {phase === "error" && error && (
-          <p role="alert" className="mt-4 rounded-2xl bg-red-100 px-4 py-3 text-sm font-semibold text-red-800">
+          <p role="alert" className="mt-4 rounded-2xl border border-red-400/30 bg-red-500/15 px-4 py-3 text-sm font-semibold text-red-200">
             {fill(t.videoError, { error })}
           </p>
         )}
@@ -559,7 +571,7 @@ export function VideoExportDialog({
             </>
           )}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

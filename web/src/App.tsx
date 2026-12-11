@@ -53,8 +53,11 @@ function useHashRoute(): Route {
 function LoadingScreen() {
   const { t } = useI18n();
   return (
-    <main className="grid h-dvh place-items-center bg-ink p-8">
-      <p className="text-2xl font-semibold text-paper-dim">{t.loading}</p>
+    <main className="grid h-dvh place-items-center bg-background p-8 text-foreground">
+      <div className="flex flex-col items-center gap-4" role="status">
+        <span aria-hidden className="size-10 animate-spin rounded-full border-[3px] border-muted border-t-primary motion-reduce:animate-none" />
+        <p className="text-lg font-semibold text-muted-foreground">{t.loading}</p>
+      </div>
     </main>
   );
 }
@@ -104,7 +107,9 @@ function Router() {
 export default function App() {
   return (
     <I18nProvider>
-      <Router />
+      <div className="site-root">
+        <Router />
+      </div>
     </I18nProvider>
   );
 }

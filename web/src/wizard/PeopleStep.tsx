@@ -36,14 +36,14 @@ export function PeopleStep({
 
   let body: ReactNode;
   if (!peopleStepApplicable(state.scan)) {
-    body = <p className="text-sm text-paper-dim">{t.peopleBody}</p>;
+    body = <p className="text-sm text-muted-foreground">{t.peopleBody}</p>;
   } else if (loading && !candidates) {
-    body = <p className="text-paper-dim">{t.peopleLoading}</p>;
+    body = <p className="text-muted-foreground">{t.peopleLoading}</p>;
   } else if (error && !candidates) {
     body = (
       <p role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-red-500/15 p-4 text-sm text-red-200">
         {t.peopleError} {error}
-        <button type="button" onClick={onRetry} className="rounded-full bg-paper/10 px-3 py-1 text-paper hover:bg-paper/20">
+        <button type="button" onClick={onRetry} className="rounded-full bg-muted px-3 py-1 text-foreground hover:bg-secondary">
           {t.retry}
         </button>
       </p>
@@ -53,10 +53,10 @@ export function PeopleStep({
     const igList = candidates?.instagram ?? [];
     body = (
       <div className="flex flex-col gap-4">
-        <div className="rounded-2xl bg-paper/5 p-4" role="group" aria-label={t.peopleWhatsApp}>
+        <div className="rounded-2xl border border-border bg-background/40 p-4" role="group" aria-label={t.peopleWhatsApp}>
           <p className="mb-3 font-semibold">{t.peopleWhatsApp}</p>
           {waList.length === 0 ? (
-            <p className="text-sm text-paper-dim">{t.peopleEmpty}</p>
+            <p className="text-sm text-muted-foreground">{t.peopleEmpty}</p>
           ) : (
             <div className="flex flex-wrap gap-2">
               {waList.map((c) => {
@@ -68,11 +68,11 @@ export function PeopleStep({
                     aria-pressed={on}
                     onClick={() => setSelectedWhatsapp(on ? null : c.name)}
                     className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
-                      on ? "bg-accent text-ink" : "bg-paper/10 hover:bg-paper/20"
+                      on ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-secondary"
                     }`}
                   >
                     {c.name}{" "}
-                    <span className={on ? "text-ink/70" : "text-paper-dim"}>· {fill(t.peopleMessages, { n: c.count })}</span>
+                    <span className={on ? "text-ink/70" : "text-muted-foreground"}>· {fill(t.peopleMessages, { n: c.count })}</span>
                   </button>
                 );
               })}
@@ -80,11 +80,11 @@ export function PeopleStep({
           )}
         </div>
 
-        <div className="rounded-2xl bg-paper/5 p-4" role="group" aria-label={t.peopleInstagram}>
+        <div className="rounded-2xl border border-border bg-background/40 p-4" role="group" aria-label={t.peopleInstagram}>
           <p className="mb-3 font-semibold">{t.peopleInstagram}</p>
-          {!whatsappSelected && <p className="mb-3 text-sm text-paper-dim">{t.peoplePickWhatsApp}</p>}
+          {!whatsappSelected && <p className="mb-3 text-sm text-muted-foreground">{t.peoplePickWhatsApp}</p>}
           {igList.length === 0 ? (
-            <p className="text-sm text-paper-dim">{t.peopleEmpty}</p>
+            <p className="text-sm text-muted-foreground">{t.peopleEmpty}</p>
           ) : (
             <div className="flex flex-wrap gap-2">
               {igList.map((thread) => {
@@ -106,12 +106,12 @@ export function PeopleStep({
                       })
                     }
                     className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-40 ${
-                      on ? "bg-accent text-ink" : "bg-paper/10 hover:bg-paper/20"
+                      on ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-secondary"
                     }`}
                   >
                     {label}
-                    {thread.folder && thread.folder !== label ? <span className={on ? "text-ink/70" : "text-paper-dim"}> ({thread.folder})</span> : null}{" "}
-                    <span className={on ? "text-ink/70" : "text-paper-dim"}>· {fill(t.peopleMessages, { n: thread.count })}</span>
+                    {thread.folder && thread.folder !== label ? <span className={on ? "text-ink/70" : "text-muted-foreground"}> ({thread.folder})</span> : null}{" "}
+                    <span className={on ? "text-ink/70" : "text-muted-foreground"}>· {fill(t.peopleMessages, { n: thread.count })}</span>
                   </button>
                 );
               })}
@@ -120,13 +120,13 @@ export function PeopleStep({
         </div>
 
         {state.peopleLinks.length > 0 && (
-          <div className="rounded-2xl bg-paper/5 p-4" role="group" aria-label={t.peopleLinkedTitle}>
+          <div className="rounded-2xl border border-border bg-background/40 p-4" role="group" aria-label={t.peopleLinkedTitle}>
             <p className="mb-3 font-semibold">{t.peopleLinkedTitle}</p>
             <ul className="flex flex-wrap gap-2">
               {state.peopleLinks.map((link) => {
                 const igLabel = instagramThreadLabel(link);
                 return (
-                  <li key={`${link.whatsapp}→${link.folder}`} className="flex items-center gap-2 rounded-full bg-accent/20 py-1 pl-3 pr-1 text-sm font-semibold text-accent">
+                  <li key={`${link.whatsapp}→${link.folder}`} className="flex items-center gap-2 rounded-full bg-primary/15 py-1 pl-3 pr-1 text-sm font-semibold text-primary">
                     <span>
                       {link.whatsapp} ↔ {igLabel}
                     </span>
@@ -134,7 +134,7 @@ export function PeopleStep({
                       type="button"
                       aria-label={fill(t.peopleRemoveLink, { whatsapp: link.whatsapp, instagram: igLabel })}
                       onClick={() => dispatch({ type: "REMOVE_PEOPLE_LINK", whatsapp: link.whatsapp, folder: link.folder })}
-                      className="rounded-full bg-paper/15 px-2 py-0.5 text-xs font-bold text-paper hover:bg-paper/30"
+                      className="rounded-full bg-muted px-2 py-0.5 text-xs font-bold text-foreground hover:bg-secondary"
                     >
                       ×
                     </button>
@@ -150,16 +150,16 @@ export function PeopleStep({
 
   return (
     <div className="max-w-2xl">
-      <p className="max-w-[60ch] text-sm leading-relaxed text-paper-dim">{t.peopleBody}</p>
+      <p className="max-w-[60ch] text-sm leading-relaxed text-muted-foreground">{t.peopleBody}</p>
       <div className="mt-5">{body}</div>
-      <p className="mt-4 max-w-[60ch] text-sm leading-relaxed text-paper-dim">{t.peoplePrivacyNote}</p>
+      <p className="mt-4 max-w-[60ch] text-sm leading-relaxed text-muted-foreground">{t.peoplePrivacyNote}</p>
       <button
         type="button"
         onClick={() => {
           dispatch({ type: "CLEAR_PEOPLE" });
           dispatch({ type: "NEXT" });
         }}
-        className="mt-4 rounded-full bg-paper/10 px-5 py-2.5 text-sm font-semibold transition-colors hover:bg-paper/20"
+        className="mt-4 rounded-full bg-muted px-5 py-2.5 text-sm font-semibold transition-colors hover:bg-secondary"
       >
         {t.peopleSkip}
       </button>

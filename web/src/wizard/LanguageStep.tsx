@@ -22,11 +22,11 @@ export function LanguageStep({ state, dispatch }: { state: WizardState; dispatch
             aria-checked={selected}
             onClick={() => dispatch({ type: "SET_LANGUAGE", language: o.id })}
             className={`rounded-2xl border-2 p-5 text-left transition-colors ${
-              selected ? "border-accent bg-accent/10" : "border-paper/15 bg-paper/5 hover:border-paper/35"
+              selected ? "border-accent bg-accent/10" : "border-border bg-background/40 hover:border-primary/60"
             }`}
           >
             <span className="text-lg font-bold">{o.label}</span>
-            <span className="mt-1 block text-sm leading-relaxed text-paper-dim">{t[o.bodyKey]}</span>
+            <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">{t[o.bodyKey]}</span>
           </button>
         );
       })}

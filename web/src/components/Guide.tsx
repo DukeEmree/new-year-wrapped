@@ -20,6 +20,9 @@ import {
 import type { Dictionary } from "../i18n/en";
 import { useI18n } from "../i18n/index";
 import { GUIDE_URL } from "../links";
+import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
+import { PLATFORMS, platformById } from "./platforms";
 import { LanguageSwitch } from "./LanguageSwitch";
 
 type Key = keyof Dictionary;
@@ -194,31 +197,28 @@ export function Guide({
   const backLabel = fromWizard ? t.guideBackToWizard : t.guideBackHome;
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-5 py-6 pb-16 sm:px-8">
+    <main className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col bg-background px-5 py-6 pb-16 text-foreground sm:px-8">
       <header className="flex items-center justify-between gap-3">
-        <a href={backHref} className="text-sm font-semibold text-paper-dim transition-colors hover:text-paper">
+        <a href={backHref} className="text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground">
           ← {backLabel}
         </a>
         <LanguageSwitch />
       </header>
 
       <div className="mt-8 max-w-3xl">
-        <h1 className="text-4xl leading-[1.02] font-extrabold tracking-[-0.03em] sm:text-6xl">{t.guideTitle}</h1>
-        <p className="mt-4 max-w-[62ch] text-base leading-relaxed text-paper-dim sm:text-lg">{t.guideSubtitle}</p>
-        <a
-          href="#/create"
-          className="mt-6 inline-block rounded-full bg-accent px-6 py-3 text-base font-semibold text-ink transition-transform hover:scale-[1.03] active:scale-[0.98]"
-        >
-          {t.guideHaveFilesCta}
-        </a>
+        <h1 className="font-poster text-4xl leading-[1.02] font-black tracking-tight sm:text-6xl">{t.guideTitle}</h1>
+        <p className="mt-4 max-w-[62ch] text-base leading-relaxed text-muted-foreground sm:text-lg">{t.guideSubtitle}</p>
+        <Button size="lg" asChild className="mt-6 shadow-lg shadow-accent/25">
+          <a href="#/create">{t.guideHaveFilesCta}</a>
+        </Button>
       </div>
 
       <section
-        className="mt-8 rounded-3xl border border-amber-300/40 bg-amber-400/10 p-5 sm:p-6"
+        className="mt-8 rounded-3xl border border-amber-300/30 bg-amber-400/[0.08] p-5 shadow-sm sm:p-6"
         aria-label={t.guideRequestFirstTitle}
       >
-        <h2 className="text-xl font-extrabold text-amber-200 sm:text-2xl">{t.guideRequestFirstTitle}</h2>
-        <p className="mt-2 max-w-[68ch] leading-relaxed text-paper-dim">{t.guideRequestFirstBody}</p>
+        <h2 className="font-poster text-xl font-extrabold text-amber-200 sm:text-2xl">{t.guideRequestFirstTitle}</h2>
+        <p className="mt-2 max-w-[68ch] leading-relaxed text-muted-foreground">{t.guideRequestFirstBody}</p>
         <ul className="mt-4 flex flex-wrap gap-2">
           {(["instagram", "google", "reddit", "github"] as GuidePlatform[]).map((id) => {
             const s = SECTION_BY_ID[id];
@@ -227,11 +227,11 @@ export function Guide({
                 <a
                   href={guideHref(id)}
                   onClick={() => jumpTo(id)}
-                  className="flex items-center gap-2 rounded-full bg-ink/40 px-4 py-2 text-sm font-semibold transition-colors hover:bg-ink/60"
+                  className="flex items-center gap-2 rounded-full border border-border bg-background/60 px-4 py-2 text-sm font-semibold transition-colors hover:bg-background"
                 >
                   <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: s.color }} />
                   {t[s.name]}
-                  <span className="font-normal text-paper-dim">{t[s.time]}</span>
+                  <span className="font-normal text-muted-foreground">{t[s.time]}</span>
                 </a>
               </li>
             );
@@ -241,7 +241,7 @@ export function Guide({
 
       <nav
         aria-label={t.guideContents}
-        className="sticky top-0 z-20 -mx-5 mt-8 overflow-x-auto bg-ink/95 px-5 py-3 backdrop-blur sm:-mx-8 sm:px-8"
+        className="sticky top-0 z-20 -mx-5 mt-8 overflow-x-auto border-b border-border/60 bg-background/90 px-5 py-3 backdrop-blur sm:-mx-8 sm:px-8"
       >
         <ul className="flex w-max gap-2 sm:w-auto sm:flex-wrap">
           {SECTIONS.map((s) => (
@@ -251,7 +251,7 @@ export function Guide({
                 aria-current={platform === s.id ? "true" : undefined}
                 onClick={() => jumpTo(s.id)}
                 className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap transition-colors ${
-                  platform === s.id ? "bg-paper text-ink" : "bg-paper/10 hover:bg-paper/20"
+                  platform === s.id ? "bg-primary text-primary-foreground shadow-sm" : "bg-muted text-muted-foreground hover:bg-secondary hover:text-foreground"
                 }`}
               >
                 <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: s.color }} />
@@ -269,19 +269,23 @@ export function Guide({
             <article
               key={s.id}
               id={guideSectionId(s.id)}
-              className="scroll-mt-24 rounded-3xl border border-paper/10 bg-paper/5 p-5 sm:p-7"
+              className="scroll-mt-24 rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-7"
               aria-labelledby={`${guideSectionId(s.id)}-title`}
             >
               <div className="flex items-start justify-between gap-3">
-                <h2 id={`${guideSectionId(s.id)}-title`} className="flex items-center gap-3 text-2xl font-extrabold sm:text-3xl">
-                  <span aria-hidden className="size-4 shrink-0 rounded-full" style={{ background: s.color }} />
+                <h2 id={`${guideSectionId(s.id)}-title`} className="font-poster flex items-center gap-3 text-2xl font-extrabold sm:text-3xl">
+                  <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl" style={{ background: `${s.color}22`, color: s.color }}>
+                    <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
+                      <path d={platformById(s.id as (typeof PLATFORMS)[number]["id"]).icon.path} />
+                    </svg>
+                  </span>
                   {t[s.name]}
                 </h2>
                 <button
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => setOpen((prev) => ({ ...prev, [s.id]: !prev[s.id] }))}
-                  className="shrink-0 rounded-full bg-paper/10 px-3.5 py-1.5 text-sm font-semibold transition-colors hover:bg-paper/20 sm:hidden"
+                  className="shrink-0 rounded-full bg-muted px-3.5 py-1.5 text-sm font-semibold transition-colors hover:bg-secondary sm:hidden"
                 >
                   {isOpen ? t.guideHideSteps : t.guideShowSteps} {isOpen ? "▴" : "▾"}
                 </button>
@@ -289,20 +293,20 @@ export function Guide({
 
               <div className={isOpen ? "" : "hidden sm:block"}>
                 <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                  <div className="rounded-2xl bg-ink/40 p-4">
-                    <h3 className="text-xs font-bold tracking-wide text-paper-dim uppercase">{t.guideWhatYouGet}</h3>
+                  <div className="rounded-2xl border border-border bg-background/50 p-4">
+                    <h3 className="text-xs font-bold tracking-wide text-muted-foreground uppercase">{t.guideWhatYouGet}</h3>
                     <p className="mt-1.5 leading-relaxed">{t[s.unlocks]}</p>
                   </div>
-                  <div className="rounded-2xl bg-ink/40 p-4">
-                    <h3 className="text-xs font-bold tracking-wide text-paper-dim uppercase">{t.guideHowLong}</h3>
+                  <div className="rounded-2xl border border-border bg-background/50 p-4">
+                    <h3 className="text-xs font-bold tracking-wide text-muted-foreground uppercase">{t.guideHowLong}</h3>
                     <p className="mt-1.5 leading-relaxed font-semibold">{t[s.time]}</p>
-                    <p className="mt-1 text-sm leading-relaxed text-paper-dim">{t[s.timeDetail]}</p>
+                    <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{t[s.timeDetail]}</p>
                   </div>
                 </div>
 
                 <ol className="mt-4 grid gap-3 md:grid-cols-2">
                   {s.steps.map((step, i) => (
-                    <li key={step.title} className="rounded-2xl border border-paper/10 bg-ink/40 p-4">
+                    <li key={step.title} className="rounded-2xl border border-border bg-background/50 p-4 transition-colors hover:border-border/80 hover:bg-background/70">
                       <div className="flex items-start justify-between gap-3">
                         <h3 className="flex items-center gap-2.5 font-bold">
                           <span
@@ -315,15 +319,16 @@ export function Guide({
                           {t[step.title]}
                         </h3>
                         {step.pill && (
-                          <span
-                            className="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold tracking-wide"
-                            style={{ background: `${s.color}33`, color: s.color }}
+                          <Badge
+                            variant="outline"
+                            className="shrink-0 text-[11px] font-extrabold tracking-wide"
+                            style={{ background: `${s.color}33`, color: s.color, borderColor: "transparent" }}
                           >
                             {t[step.pill]}
-                          </span>
+                          </Badge>
                         )}
                       </div>
-                      <p className="mt-2.5 text-sm leading-relaxed text-paper-dim">{t[step.body]}</p>
+                      <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">{t[step.body]}</p>
                     </li>
                   ))}
                 </ol>
@@ -337,7 +342,7 @@ export function Guide({
                 </div>
 
                 <h3 className="mt-5 font-bold">{t.guidePitfallsTitle}</h3>
-                <ul className="mt-2 list-disc space-y-1.5 pl-5 leading-relaxed text-paper-dim">
+                <ul className="mt-2 list-disc space-y-1.5 pl-5 leading-relaxed text-muted-foreground">
                   {s.pitfalls.map((p) => (
                     <li key={p}>{t[p]}</li>
                   ))}
@@ -348,7 +353,7 @@ export function Guide({
                     href={s.officialUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold text-ink transition-transform hover:scale-[1.03] active:scale-[0.98]"
+                    className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold text-ink shadow-sm transition-transform hover:scale-[1.03] active:scale-[0.98]"
                     style={{ background: s.color }}
                   >
                     {t.guideOfficialLink} ↗
@@ -360,21 +365,18 @@ export function Guide({
         })}
       </div>
 
-      <footer className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-paper/10 pt-6 text-sm font-semibold">
-        <a
-          href="#/create"
-          className="rounded-full bg-accent px-5 py-2.5 text-ink transition-transform hover:scale-[1.03] active:scale-[0.98]"
-        >
-          {t.guideHaveFilesCta}
-        </a>
-        <a href={backHref} className="text-paper-dim underline underline-offset-4 hover:text-paper">
+      <footer className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border pt-6 text-sm font-semibold">
+        <Button asChild>
+          <a href="#/create">{t.guideHaveFilesCta}</a>
+        </Button>
+        <a href={backHref} className="text-muted-foreground underline underline-offset-4 hover:text-foreground">
           {backLabel}
         </a>
         <a
           href={GUIDE_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-accent underline underline-offset-4"
+          className="text-primary underline underline-offset-4"
         >
           {t.guideTechnicalLink}
         </a>

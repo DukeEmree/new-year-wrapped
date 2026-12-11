@@ -104,13 +104,13 @@ export function DemoPage() {
   }
 
   return (
-    <main className="grid h-dvh place-items-center bg-ink p-8">
+    <main className="grid h-dvh place-items-center bg-background p-8 text-foreground">
       <div className="max-w-[38ch]">
-        {state.kind === "loading" && <p className="text-2xl font-semibold text-paper-dim">{t.loading}</p>}
+        {state.kind === "loading" && <p className="text-2xl font-semibold text-muted-foreground">{t.loading}</p>}
         {state.kind === "error" && (
           <>
             <p className="text-3xl font-bold">{t.demoErrorTitle}</p>
-            <p className="mt-3 text-sm leading-relaxed text-paper-dim">{state.message}</p>
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{state.message}</p>
           </>
         )}
       </div>
@@ -151,18 +151,18 @@ export function PlayPage() {
   }
 
   return (
-    <main className="grid h-dvh place-items-center bg-ink p-8">
+    <main className="grid h-dvh place-items-center bg-background p-8 text-foreground">
       <div className="max-w-[38ch]">
-        {state.kind === "loading" && <p className="text-2xl font-semibold text-paper-dim">{t.loading}</p>}
+        {state.kind === "loading" && <p className="text-2xl font-semibold text-muted-foreground">{t.loading}</p>}
         {state.kind === "error" && (
           <>
             <p className="text-3xl font-bold">{t.playErrorTitle}</p>
-            <p className="mt-3 text-sm leading-relaxed text-paper-dim">{state.message}</p>
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{state.message}</p>
             <p className="mt-5 flex flex-wrap gap-3">
-              <a href="#/" className="rounded-full bg-paper/10 px-5 py-2.5 text-sm font-semibold hover:bg-paper/20">
+              <a href="#/" className="rounded-full border border-border bg-muted px-5 py-2.5 text-sm font-semibold hover:bg-secondary">
                 {t.home}
               </a>
-              <a href="#/create" className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-ink hover:opacity-90">
+              <a href="#/create" className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:opacity-90">
                 {t.createCta}
               </a>
             </p>

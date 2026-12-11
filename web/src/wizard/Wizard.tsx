@@ -247,13 +247,13 @@ export function Wizard() {
     state.step === "files" && !proceedable ? t.filesNeedOne : state.step === "year" && !proceedable ? t.timezoneError : null;
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-3xl px-5 py-8 pb-16">
+    <main className="mx-auto min-h-dvh w-full max-w-3xl bg-background px-5 py-8 pb-16 text-foreground">
       <header>
-        <a href="#/" className="text-sm font-semibold text-paper-dim hover:text-paper">
+        <a href="#/" className="text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground">
           ← {t.brand}
         </a>
-        <h1 className="mt-3 text-4xl font-extrabold tracking-[-0.02em]">{t.wizardTitle}</h1>
-        <p className="mt-2 text-paper-dim">{t.wizardSubtitle}</p>
+        <h1 className="font-poster mt-3 text-4xl font-black tracking-tight sm:text-5xl">{t.wizardTitle}</h1>
+        <p className="mt-2 text-muted-foreground">{t.wizardSubtitle}</p>
         <ol className="mt-6 flex flex-wrap gap-2" aria-label={t.progressLabel}>
           {STEP_IDS.filter((id) => id !== "people" || peopleStepApplicable(state.scan)).map((id, visibleIndex) => {
             const i = STEP_IDS.indexOf(id);
@@ -266,8 +266,12 @@ export function Wizard() {
                   disabled={!done}
                   aria-current={current ? "step" : undefined}
                   onClick={() => dispatch({ type: "GOTO", stepIndex: i })}
-                  className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${
-                    current ? "bg-accent text-ink" : done ? "bg-paper/15 text-paper hover:bg-paper/25" : "bg-paper/5 text-paper-dim"
+                  className={`rounded-full px-3.5 py-1.5 text-sm font-semibold shadow-xs transition-all ${
+                    current
+                      ? "bg-primary text-primary-foreground shadow-md shadow-accent/25"
+                      : done
+                        ? "bg-secondary text-foreground hover:bg-secondary/70"
+                        : "border border-border bg-card text-muted-foreground"
                   }`}
                 >
                   {visibleIndex + 1}. {t[STEP_LABEL_KEYS[i]]}
@@ -278,15 +282,15 @@ export function Wizard() {
         </ol>
       </header>
 
-      <section className="mt-8">{stepBody}</section>
+      <section className="mt-8 rounded-3xl border border-border bg-card/50 p-5 shadow-sm sm:p-7">{stepBody}</section>
 
       {state.step !== "build" && (
-        <footer className="mt-10 flex flex-wrap items-center gap-3">
+        <footer className="mt-8 flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => dispatch({ type: "BACK" })}
             disabled={state.stepIndex === 0}
-            className="rounded-full bg-paper/10 px-6 py-3 font-semibold transition-colors hover:bg-paper/20 disabled:opacity-40"
+            className="rounded-full border border-border bg-card px-6 py-3 font-semibold transition-colors hover:bg-muted disabled:opacity-40"
           >
             {t.back}
           </button>
@@ -294,7 +298,7 @@ export function Wizard() {
             type="button"
             onClick={() => dispatch({ type: "NEXT" })}
             disabled={!proceedable}
-            className="rounded-full bg-accent px-6 py-3 font-semibold text-ink transition-transform enabled:hover:scale-[1.03] enabled:active:scale-[0.98] disabled:opacity-40"
+            className="rounded-full bg-primary px-6 py-3 font-semibold text-primary-foreground shadow-md shadow-accent/25 transition-transform enabled:hover:scale-[1.03] enabled:active:scale-[0.98] disabled:opacity-40"
           >
             {t.next}
           </button>

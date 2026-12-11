@@ -81,7 +81,7 @@ export function PlayerToolbar({
   const [pngError, setPngError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const btn =
-    "rounded-full bg-ink/70 px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap text-paper backdrop-blur-sm transition-colors hover:bg-ink/90 disabled:opacity-50";
+    "rounded-full border border-border bg-card/85 px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap text-foreground shadow-md backdrop-blur transition-colors hover:bg-card disabled:opacity-50";
 
   const theme: World = world ?? "notifications";
   const themeSlides = (slides ?? []).filter((s) => s.shows(theme));
@@ -181,8 +181,8 @@ export function PlayerToolbar({
         <div
           role={pngError ? "alert" : "status"}
           aria-live="polite"
-          className={`max-w-[min(90vw,28rem)] rounded-2xl px-3.5 py-2 text-[13px] font-semibold backdrop-blur-sm ${
-            pngError ? "bg-red-900/80 text-red-100" : "bg-ink/70 text-paper-dim"
+          className={`max-w-[min(90vw,28rem)] rounded-2xl border border-border px-3.5 py-2 text-[13px] font-semibold shadow-md backdrop-blur ${
+            pngError ? "bg-red-900/85 text-red-100" : "bg-card/85 text-muted-foreground"
           }`}
         >
           {pngError ?? statusText}
@@ -190,7 +190,7 @@ export function PlayerToolbar({
       )}
       <div className="flex max-w-[calc(100vw-1.5rem)] flex-wrap items-center justify-end gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto">
         {world && onWorldChange && (
-          <div className="hidden rounded-full bg-ink/70 p-1 backdrop-blur-sm sm:flex" role="radiogroup" aria-label={t.themeLabel}>
+          <div className="hidden rounded-full border border-border bg-card/85 p-1 shadow-md backdrop-blur sm:flex" role="radiogroup" aria-label={t.themeLabel}>
             {WORLDS.map((w) => (
               <button
                 key={w}
@@ -199,7 +199,7 @@ export function PlayerToolbar({
                 aria-checked={world === w}
                 onClick={() => onWorldChange(w)}
                 className={`rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors ${
-                  world === w ? "bg-paper text-ink" : "text-paper-dim hover:text-paper"
+                  world === w ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {WORLD_LABEL[w]}

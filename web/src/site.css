@@ -1,0 +1,86 @@
+/*
+ * Site-shell-only styles (imported by main.tsx, NOT by the Remotion entry).
+ * shadcn's usual global base layer lives here, scoped to `.site-root`, so it
+ * can never leak into slide renders (which only import styles.css).
+ */
+
+.site-root {
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  min-height: 100dvh;
+}
+
+.site-root ::selection {
+  background: var(--color-accent);
+  color: var(--color-ink);
+}
+
+/* Soft floating loop for the hero phone stack (disabled for reduced motion). */
+@keyframes site-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+.site-float {
+  animation: site-float 7s ease-in-out infinite;
+}
+
+.site-float-slow {
+  animation: site-float 10s ease-in-out infinite;
+}
+
+/* Aurora fallback gradient shown while the WebGL chunk loads / without WebGL2. */
+.site-aurora-fallback {
+  background:
+    radial-gradient(60% 50% at 20% 0%, rgba(76, 141, 255, 0.35), transparent 70%),
+    radial-gradient(55% 45% at 85% 15%, rgba(225, 48, 108, 0.25), transparent 70%),
+    radial-gradient(50% 60% at 50% 100%, rgba(167, 139, 250, 0.28), transparent 70%);
+}
+
+/* Spotlight hover glow (SpotlightCard sets --spot-x/--spot-y). */
+.site-spotlight {
+  position: relative;
+}
+
+.site-spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  background: radial-gradient(320px circle at var(--spot-x, 50%) var(--spot-y, 50%), rgba(76, 141, 255, 0.16), transparent 65%);
+}
+
+.site-spotlight:hover::before {
+  opacity: 1;
+}
+
+/* Thin, unobtrusive scrollbars on the site shell. */
+.site-root * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+/* Respect reduced motion across the whole site shell. */
+@media (prefers-reduced-motion: reduce) {
+  .site-root *,
+  .site-root *::before,
+  .site-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .site-float,
+  .site-float-slow {
+    animation: none !important;
+  }
+}

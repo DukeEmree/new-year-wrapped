@@ -31,9 +31,9 @@ export function YearStep({ state, dispatch }: { state: WizardState; dispatch: Re
           max={2100}
           value={state.year}
           onChange={(e) => dispatch({ type: "SET_YEAR", year: Number.parseInt(e.target.value || "0", 10) })}
-          className="mt-2 w-40 rounded-xl border border-paper/20 bg-paper/5 px-4 py-3 text-xl font-bold tabular-nums"
+          className="mt-2 w-40 rounded-xl border border-input bg-background/40 px-4 py-3 text-xl font-bold tabular-nums"
         />
-        <p className="mt-2 max-w-[55ch] text-sm leading-relaxed text-paper-dim">{t.yearHint}</p>
+        <p className="mt-2 max-w-[55ch] text-sm leading-relaxed text-muted-foreground">{t.yearHint}</p>
       </div>
 
       <div>
@@ -48,14 +48,14 @@ export function YearStep({ state, dispatch }: { state: WizardState; dispatch: Re
           placeholder={t.timezonePlaceholder}
           aria-invalid={tzInvalid}
           onChange={(e) => dispatch({ type: "SET_TIMEZONE", timezone: e.target.value })}
-          className="mt-2 w-full max-w-md rounded-xl border border-paper/20 bg-paper/5 px-4 py-3"
+          className="mt-2 w-full max-w-md rounded-xl border border-input bg-background/40 px-4 py-3"
         />
         <datalist id="wiz-timezones">
           {timezones.map((tz) => (
             <option key={tz} value={tz} />
           ))}
         </datalist>
-        <p className="mt-2 max-w-[55ch] text-sm leading-relaxed text-paper-dim">{t.timezoneHint}</p>
+        <p className="mt-2 max-w-[55ch] text-sm leading-relaxed text-muted-foreground">{t.timezoneHint}</p>
         {tzInvalid && (
           <p role="alert" className="mt-1 text-sm font-semibold text-red-300">
             {t.timezoneError}

@@ -192,11 +192,18 @@ export async function completeWizardToPlay(page: Page, opts?: { linkSamePerson?:
   await page.getByRole("button", { name: "Continue" }).first().click();
 
   // People step (only when both WhatsApp + Instagram are present): either
-  // link Sam Sample across both platforms or skip the step.
+  // link Sam Sample across both platforms or skip the step. Decide from the
+  // wizard's progress list (aria-current="step") rather than a one-shot
+  // isVisible() snapshot, which raced the step transition: poll until the
+  // current step is "Same person?" or "Privacy", then branch on that label.
   const peopleWa = page.getByRole("group", { name: "WhatsApp contacts" });
-  const privacyToggle = page.getByLabel("Anonymize contact names");
-  await expect(peopleWa.or(privacyToggle).first()).toBeVisible({ timeout: 120_000 });
-  if (await peopleWa.isVisible()) {
+  const currentStep = page.locator('[aria-current="step"]');
+  await expect
+    .poll(async () => ((await currentStep.textContent().catch(() => null)) ?? "").trim(), { timeout: 120_000 })
+    .toMatch(/Same person\?|Privacy/);
+  const onPeopleStep = ((await currentStep.textContent()) ?? "").includes("Same person?");
+  if (onPeopleStep) {
+    await expect(peopleWa).toBeVisible({ timeout: 60_000 });
     if (opts?.linkSamePerson) {
       await peopleWa.getByRole("button", { name: /Sam Sample/ }).first().click();
       const peopleIg = page.getByRole("group", { name: "Instagram threads" });

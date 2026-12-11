@@ -5,10 +5,10 @@ export function PrivacyStep({ state, dispatch }: { state: WizardState; dispatch:
   const { t } = useI18n();
   return (
     <div className="max-w-xl">
-      <label className="flex cursor-pointer items-start justify-between gap-4 rounded-2xl border-2 border-paper/15 bg-paper/5 p-5">
+      <label className="flex cursor-pointer items-start justify-between gap-4 rounded-2xl border-2 border-border bg-background/40 p-5">
         <span>
           <span className="text-lg font-bold">{t.privacyToggle}</span>
-          <span className="mt-1 block text-sm leading-relaxed text-paper-dim">{t.privacyStepBody}</span>
+          <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">{t.privacyStepBody}</span>
         </span>
         <input
           type="checkbox"

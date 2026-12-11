@@ -34,7 +34,7 @@ test.describe("browser builder (en)", () => {
     const fx = fixtures();
 
     await page.goto("/");
-    await page.getByRole("link", { name: "Create your own" }).click();
+    await page.getByRole("link", { name: "Create your own" }).first().click();
     await expect(page.getByRole("heading", { name: "Create your Wrapped" })).toBeVisible();
 
     // Upload every fixture file (both WhatsApp chat ZIPs + IG/Reddit/Google + Steam txt + GitHub tar.gz).
@@ -269,7 +269,7 @@ test.describe("browser builder (en)", () => {
     // starts with an empty file list, and the engine singleton must have
     // been reset so the previous session's Steam data cannot leak in.
     await page.goto("/#/");
-    await page.getByRole("link", { name: "Create your own" }).click();
+    await page.getByRole("link", { name: "Create your own" }).first().click();
     await expect(page.getByText("No files yet.")).toBeVisible({ timeout: 60_000 });
     await expect(page.locator("li", { hasText: "steam-purchases.txt" })).toHaveCount(0);
 
@@ -529,6 +529,40 @@ test.describe("video export (demo)", () => {
   });
 });
 
+test.describe("landing hero (en)", () => {
+  test("hero heading, generated demo stills load, CTAs navigate, no CSP violations or console errors", async ({ page }) => {
+    const guards = attachGuards(page);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Your year, wrapped." })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Create your own" }).first()).toBeVisible();
+
+    // Hero stills are the generated synthetic-demo WebPs under landing/.
+    const heroImgs = page.locator('img[src*="landing/"]');
+    await expect(heroImgs.first()).toBeVisible();
+    // Poll until at least the 3 hero stills have actually decoded; a broken
+    // image never reaches naturalWidth > 0, so this still fails for it.
+    await expect
+      .poll(() =>
+        heroImgs.evaluateAll((els) => els.filter((e) => (e as HTMLImageElement).complete && (e as HTMLImageElement).naturalWidth > 0).length),
+      )
+      .toBeGreaterThanOrEqual(3);
+
+    const cspViolations = await page.evaluate(() => (window as unknown as { __e2eCsp?: string[] }).__e2eCsp ?? []);
+    expect(cspViolations).toEqual([]);
+
+    await page.getByRole("link", { name: "Create your own" }).first().click();
+    await expect(page).toHaveURL(/#\/create$/);
+    await expect(page.getByRole("heading", { name: "Create your Wrapped" })).toBeVisible();
+
+    await page.goto("/");
+    await page.getByRole("link", { name: "Watch the demo" }).first().click();
+    await expect(page).toHaveURL(/#\/demo/);
+    await expect(page.getByRole("button", { name: "Start" })).toBeVisible({ timeout: 60_000 });
+
+    await guards.assertClean();
+  });
+});
+
 test.describe("landing (tr)", () => {
   test.use({ locale: "tr-TR" });
 
@@ -538,8 +572,8 @@ test.describe("landing (tr)", () => {
     await expect(page.getByRole("heading", { name: "Senin yılın, paketlendi." })).toBeVisible();
     // Document language must follow the detected locale on first load too.
     await expect(page.locator("html")).toHaveAttribute("lang", "tr");
-    await expect(page.getByRole("link", { name: "Kendi Wrapped'ını oluştur" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Demoyu izle" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Kendi Wrapped'ını oluştur" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Demoyu izle" }).first()).toBeVisible();
     await guards.assertClean();
   });
 });

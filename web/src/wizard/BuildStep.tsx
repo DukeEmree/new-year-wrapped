@@ -2,6 +2,8 @@ import type { Progress } from "../engine/types";
 import { renderBuildWarning } from "../engine/warnings";
 import { useI18n } from "../i18n/index";
 import type { Dictionary } from "../i18n/en";
+import { Button } from "../components/ui/button";
+import { Progress as ProgressBar } from "../components/ui/progress";
 import type { WizardState } from "./reducer";
 
 const STAGE_KEYS: Record<Progress["stage"], keyof Dictionary> = {
@@ -24,7 +26,7 @@ export function BuildStep({ state, onBuild }: { state: WizardState; onBuild: () 
 
   return (
     <div className="max-w-xl">
-      <p className="text-sm leading-relaxed text-paper-dim">{t.buildBody}</p>
+      <p className="text-sm leading-relaxed text-muted-foreground">{t.buildBody}</p>
 
       {state.buildState === "idle" && (
         <>
@@ -33,40 +35,27 @@ export function BuildStep({ state, onBuild }: { state: WizardState; onBuild: () 
               {t.buildStaleNotice}
             </p>
           )}
-          <button
-            type="button"
-            onClick={onBuild}
-            className="mt-6 rounded-full bg-accent px-7 py-3.5 text-base font-semibold text-ink transition-transform hover:scale-[1.03] active:scale-[0.98]"
-          >
+          <Button type="button" size="lg" onClick={onBuild} className="mt-6 shadow-md shadow-accent/25">
             {t.buildButton}
-          </button>
+          </Button>
         </>
       )}
 
       {state.buildState === "building" && (
         <div className="mt-6" aria-live="polite">
           <p className="font-semibold">{stageLabel}…</p>
-          <div
-            role="progressbar"
-            aria-label={t.progressLabel}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(fraction * 100)}
-            className="mt-3 h-2.5 overflow-hidden rounded-full bg-paper/15"
-          >
-            <div className="h-full bg-accent transition-[width] duration-300" style={{ width: `${Math.round(fraction * 100)}%` }} />
-          </div>
-          <p className="mt-2 text-sm tabular-nums text-paper-dim">{Math.round(fraction * 100)}%</p>
+          <ProgressBar value={fraction * 100} className="mt-3" aria-label={t.progressLabel} />
+          <p className="mt-2 text-sm tabular-nums text-muted-foreground">{Math.round(fraction * 100)}%</p>
         </div>
       )}
 
       {state.buildState === "error" && (
         <div role="alert" className="mt-6 rounded-2xl bg-red-500/15 p-4">
           <p className="font-semibold text-red-200">{t.buildError}</p>
-          {state.buildError && <p className="mt-1 text-sm text-paper-dim">{state.buildError}</p>}
-          <button type="button" onClick={onBuild} className="mt-3 rounded-full bg-paper/10 px-5 py-2.5 text-sm font-semibold text-paper hover:bg-paper/20">
+          {state.buildError && <p className="mt-1 text-sm text-muted-foreground">{state.buildError}</p>}
+          <Button type="button" variant="outline" size="sm" onClick={onBuild} className="mt-3">
             {t.retry}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -77,7 +66,7 @@ export function BuildStep({ state, onBuild }: { state: WizardState; onBuild: () 
               <summary className="cursor-pointer font-semibold text-amber-100">
                 {t.warningsTitle} ({state.warnings.length})
               </summary>
-              <ul className="mt-2 list-disc pl-5 text-sm leading-relaxed text-paper-dim">
+              <ul className="mt-2 list-disc pl-5 text-sm leading-relaxed text-muted-foreground">
                 {state.warnings.map((w, i) => (
                   <li key={i}>{renderBuildWarning(w, t)}</li>
                 ))}
@@ -85,15 +74,12 @@ export function BuildStep({ state, onBuild }: { state: WizardState; onBuild: () 
             </details>
           )}
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            <a
-              href="#/play"
-              className="rounded-full bg-accent px-7 py-3.5 text-base font-semibold text-ink transition-transform hover:scale-[1.03] active:scale-[0.98]"
-            >
-              {t.watchMine}
-            </a>
-            <button type="button" onClick={onBuild} className="rounded-full bg-paper/10 px-5 py-2.5 text-sm font-semibold hover:bg-paper/20">
+            <Button size="lg" asChild className="shadow-md shadow-accent/25">
+              <a href="#/play">{t.watchMine}</a>
+            </Button>
+            <Button type="button" variant="secondary" onClick={onBuild}>
               {t.buildAgain}
-            </button>
+            </Button>
           </div>
         </div>
       )}

@@ -38,13 +38,13 @@ function MePicker({
     setCustom("");
   };
   return (
-    <div className="rounded-2xl bg-paper/5 p-4" role="group" aria-label={label}>
+    <div className="rounded-2xl border border-border bg-background/40 p-4" role="group" aria-label={label}>
       <p className="mb-3 font-semibold">
         {label}{" "}
-        <span className="text-sm font-normal text-paper-dim">({fill(t.whoSelected, { n: selected.length })})</span>
+        <span className="text-sm font-normal text-muted-foreground">({fill(t.whoSelected, { n: selected.length })})</span>
       </p>
       {options.length === 0 ? (
-        <p className="text-sm text-paper-dim">{t.whoEmpty}</p>
+        <p className="text-sm text-muted-foreground">{t.whoEmpty}</p>
       ) : (
         <div className="flex flex-wrap gap-2">
           {options.map((name) => {
@@ -56,7 +56,7 @@ function MePicker({
                 aria-pressed={on}
                 onClick={() => onToggle(name)}
                 className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
-                  on ? "bg-accent text-ink" : "bg-paper/10 hover:bg-paper/20"
+                  on ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-secondary"
                 }`}
               >
                 {name}
@@ -72,16 +72,16 @@ function MePicker({
           onKeyDown={(e) => e.key === "Enter" && add()}
           placeholder={t.whoCustomPlaceholder}
           aria-label={label}
-          className="min-w-0 flex-1 rounded-full border border-paper/20 bg-ink px-4 py-2 text-sm placeholder:text-paper-dim/60"
+          className="min-w-0 flex-1 rounded-full border border-input bg-background px-4 py-2 text-sm placeholder:text-muted-foreground/60"
         />
-        <button type="button" onClick={add} disabled={!custom.trim()} className="rounded-full bg-paper/10 px-4 py-2 text-sm font-semibold hover:bg-paper/20 disabled:opacity-40">
+        <button type="button" onClick={add} disabled={!custom.trim()} className="rounded-full bg-muted px-4 py-2 text-sm font-semibold hover:bg-secondary disabled:opacity-40">
           {t.whoAdd}
         </button>
       </div>
       {single === false && selected.length > 0 && (
         <ul className="mt-2 flex flex-wrap gap-1.5">
           {selected.map((name) => (
-            <li key={name} className="rounded-full bg-accent/20 px-2.5 py-0.5 text-xs font-semibold text-accent">
+            <li key={name} className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary">
               {name}
             </li>
           ))}
@@ -113,12 +113,12 @@ export function WhoStep({
 
   let body: ReactNode;
   if (loading && !c) {
-    body = <p className="text-paper-dim">{t.whoLoading}</p>;
+    body = <p className="text-muted-foreground">{t.whoLoading}</p>;
   } else if (error && !c) {
     body = (
       <p role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-red-500/15 p-4 text-sm text-red-200">
         {t.whoError} {error}
-        <button type="button" onClick={onRetry} className="rounded-full bg-paper/10 px-3 py-1 text-paper hover:bg-paper/20">
+        <button type="button" onClick={onRetry} className="rounded-full bg-muted px-3 py-1 text-foreground hover:bg-secondary">
           {t.retry}
         </button>
       </p>
@@ -166,7 +166,7 @@ export function WhoStep({
               onToggle={(n) => dispatch({ type: "TOGGLE_GITHUB_ME", name: n })}
               onAddCustom={(n) => dispatch({ type: "TOGGLE_GITHUB_ME", name: n })}
             />
-            <p className="text-sm text-paper-dim">{t.whoGithubHint}</p>
+            <p className="text-sm text-muted-foreground">{t.whoGithubHint}</p>
           </>
         )}
       </div>
@@ -175,7 +175,7 @@ export function WhoStep({
 
   return (
     <div className="max-w-2xl">
-      <p className="max-w-[60ch] text-sm leading-relaxed text-paper-dim">{t.whoBody}</p>
+      <p className="max-w-[60ch] text-sm leading-relaxed text-muted-foreground">{t.whoBody}</p>
       <div className="mt-5">{body}</div>
       {(state.skipMe || !hasSelection) && (
         <p className="mt-4 max-w-[60ch] rounded-2xl bg-amber-400/10 p-4 text-sm leading-relaxed text-amber-100">
@@ -187,7 +187,7 @@ export function WhoStep({
         onClick={() => dispatch({ type: "SKIP_ME" })}
         aria-pressed={state.skipMe}
         className={`mt-4 rounded-full px-5 py-2.5 text-sm font-semibold transition-colors ${
-          state.skipMe ? "bg-amber-300 text-ink" : "bg-paper/10 hover:bg-paper/20"
+          state.skipMe ? "bg-amber-300 text-ink" : "bg-muted hover:bg-secondary"
         }`}
       >
         {t.whoSkip}

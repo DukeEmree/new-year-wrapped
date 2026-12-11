@@ -8,6 +8,29 @@
   --color-paper-dim: #aab3c2;    /* Secondary text (8.6:1 on ink) */
   --color-accent: #4c8dff;       /* Primary button, selection, focus ring */
 
+  /* Site shell (shadcn/ui) tokens — dark only, mapped onto the palette above.
+     Utilities only: nothing here changes how Remotion slides render. */
+  --color-background: #0a0c11;
+  --color-foreground: #f4f6fa;
+  --color-card: #12151d;
+  --color-card-foreground: #f4f6fa;
+  --color-popover: #12151d;
+  --color-popover-foreground: #f4f6fa;
+  --color-primary: #4c8dff;
+  --color-primary-foreground: #0a0c11;
+  --color-secondary: #1a1e28;
+  --color-secondary-foreground: #f4f6fa;
+  --color-muted: #171b24;
+  --color-muted-foreground: #aab3c2;
+  --color-destructive: #dc2626;
+  --color-destructive-foreground: #ffffff;
+  --color-border: #262c3a;
+  --color-input: #262c3a;
+  --color-ring: #4c8dff;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+
   --font-sans: "Inter", sans-serif;
   --font-poster: "Figtree", sans-serif;
 
