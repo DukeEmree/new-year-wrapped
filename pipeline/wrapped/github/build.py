@@ -8,13 +8,17 @@ Never stored: commit messages, file paths/contents, emails, other contributors, 
 """
 
 import json
+import os
 import re
+import shutil
 import subprocess
+import sys
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from wrapped.github.puregit import log as _pure_log
 from wrapped.whatsapp.stats import NIGHT_HOURS, longest_streak
 
 LANGUAGES = {
@@ -30,7 +34,20 @@ LANGUAGES = {
 SKIP_PARTS = {"node_modules", "dist", "build", "vendor", ".next", "out", "__pycache__", "venv", ".venv"}
 
 
+def _use_pure_python() -> bool:
+    override = os.environ.get("WRAPPED_GIT")
+    if override == "pure":
+        return True
+    if override == "binary":
+        return False
+    if override is not None:
+        raise ValueError(f"WRAPPED_GIT must be 'pure' or 'binary', got {override!r}")
+    return sys.platform == "emscripten" or shutil.which("git") is None
+
+
 def _log(repo: Path, year: int, tz: ZoneInfo) -> list[dict]:
+    if _use_pure_python():
+        return _pure_log(repo, year, tz)
     out = subprocess.run(
         ["git", "-C", str(repo), "log", "--all", "--no-merges", f"--since={year - 1}-12-30T00:00:00Z", f"--until={year + 1}-01-02T23:59:59Z",
          "--format=@%H%x09%ae%x09%aI", "--numstat"],
