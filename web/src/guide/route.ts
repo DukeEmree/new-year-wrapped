@@ -5,7 +5,7 @@
  *   #/guide/<anything-else> -> guide, top of the page (unknown platform)
  * A trailing slash and a ?query suffix (e.g. ?theme=…) are tolerated.
  */
-export const GUIDE_PLATFORMS = ["whatsapp", "instagram", "reddit", "google", "steam"] as const;
+export const GUIDE_PLATFORMS = ["whatsapp", "instagram", "reddit", "google", "steam", "github"] as const;
 export type GuidePlatform = (typeof GUIDE_PLATFORMS)[number];
 
 const PLATFORM_SET: ReadonlySet<string> = new Set(GUIDE_PLATFORMS);

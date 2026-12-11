@@ -1,16 +1,18 @@
 import { useRef, useState, type DragEvent } from "react";
 import type { Platform, PlatformStatus } from "../engine/types";
+import { hasSteamTransaction } from "../engine/steamSniff";
 import { guideHref, markGuideOrigin } from "../guide/route";
 import { fill, useI18n } from "../i18n/index";
 import { createPastedSteamFile } from "./files";
 import type { WizardAction, WizardState } from "./reducer";
 
-const PLATFORM_META: { id: Platform; label: string; color: string; helpKey: "helpWhatsApp" | "helpInstagram" | "helpReddit" | "helpGoogle" | "helpSteam" }[] = [
+const PLATFORM_META: { id: Platform; label: string; color: string; helpKey: "helpWhatsApp" | "helpInstagram" | "helpReddit" | "helpGoogle" | "helpSteam" | "helpGithub" }[] = [
   { id: "whatsapp", label: "WhatsApp", color: "#25d366", helpKey: "helpWhatsApp" },
   { id: "instagram", label: "Instagram", color: "#e1306c", helpKey: "helpInstagram" },
   { id: "reddit", label: "Reddit", color: "#ff5700", helpKey: "helpReddit" },
   { id: "google", label: "Google / YouTube", color: "#ff3b30", helpKey: "helpGoogle" },
   { id: "steam", label: "Steam", color: "#5ab4f0", helpKey: "helpSteam" },
+  { id: "github", label: "GitHub", color: "#a78bfa", helpKey: "helpGithub" },
 ];
 
 export function FilesStep({
@@ -37,15 +39,23 @@ export function FilesStep({
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     setDragging(false);
-    const dropped = Array.from(e.dataTransfer.files).filter((f) => /\.(zip|txt)$/i.test(f.name));
+    const dropped = Array.from(e.dataTransfer.files).filter((f) => /\.(zip|txt|tar\.gz|tgz|tar)$/i.test(f.name));
     if (dropped.length) onFiles(dropped);
   };
 
   const statusText = (s: PlatformStatus) => (s === "ready" ? t.statusReady : s === "partial" ? t.statusPartial : t.statusMissing);
 
+  const [steamNotRecognized, setSteamNotRecognized] = useState(false);
   const useSteamText = () => {
     const text = state.steamText.trim();
     if (!text) return;
+    // Only text the Steam builder can read a purchase from is accepted, so a
+    // wrong page (or a random paste) is caught here instead of at build time.
+    if (!hasSteamTransaction(text)) {
+      setSteamNotRecognized(true);
+      return;
+    }
+    setSteamNotRecognized(false);
     // Marked pasted file: pressing this again replaces the previous paste
     // instead of adding a second Steam txt (see wizard/files.ts).
     onFiles([createPastedSteamFile(text)]);
@@ -101,7 +111,7 @@ export function FilesStep({
           ref={inputRef}
           type="file"
           multiple
-          accept=".zip,.txt"
+          accept=".zip,.txt,.tar.gz,.tgz,.tar"
           className="hidden"
           aria-label={t.filesBrowse}
           onChange={(e) => {
@@ -191,6 +201,18 @@ export function FilesStep({
         </a>
       </section>
 
+      {state.scan?.notes && state.scan.notes.length > 0 && (
+        <section aria-label={t.githubReplacedNote} className="rounded-2xl bg-amber-400/10 p-4">
+          <ul className="mt-1 flex flex-col gap-1 text-sm text-amber-100">
+            {state.scan.notes.map((note, i) => (
+              <li key={`${note.code}-${note.name}-${note.previous}-${i}`}>
+                {fill(t.githubReplacedNote, { name: note.name, previous: note.previous })}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {state.scan?.rejected && state.scan.rejected.length > 0 && (
         <section aria-label={t.encryptedTitle} className="rounded-2xl bg-red-500/10 p-4">
           <h3 className="font-semibold text-red-200">{t.encryptedTitle}</h3>
@@ -220,7 +242,12 @@ export function FilesStep({
         <p className="mt-1 text-sm text-paper-dim">{t.steamPasteBody}</p>
         <textarea
           value={state.steamText}
-          onChange={(e) => dispatch({ type: "SET_STEAM_TEXT", text: e.target.value })}
+          onChange={(e) => {
+            setSteamNotRecognized(false);
+            dispatch({ type: "SET_STEAM_TEXT", text: e.target.value });
+          }}
+          aria-invalid={steamNotRecognized || undefined}
+          aria-describedby={steamNotRecognized ? "steam-paste-error" : undefined}
           placeholder={t.steamPastePlaceholder}
           rows={5}
           className="mt-3 w-full rounded-xl border border-paper/20 bg-ink p-3 text-sm placeholder:text-paper-dim/60"
@@ -233,6 +260,11 @@ export function FilesStep({
         >
           {t.steamPasteButton}
         </button>
+        {steamNotRecognized && (
+          <p id="steam-paste-error" role="alert" className="mt-3 text-sm font-semibold text-amber-300">
+            {t.steamPasteNotRecognized}
+          </p>
+        )}
       </section>
     </div>
   );

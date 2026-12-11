@@ -22,6 +22,7 @@ const SCAN: ScanResult = {
     reddit: { status: "missing", detail: { files: 0 } },
     google: { status: "missing", detail: { files: 0 } },
     steam: { status: "missing", detail: { files: 0 } },
+    github: { status: "missing", detail: { files: 0 } },
   },
   unrecognized: [],
 };
@@ -109,19 +110,34 @@ describe("wizard reducer", () => {
     expect(s.meReddit).toBe("u/two");
   });
 
+  test("github emails toggle multi-select and ride along in the build config", () => {
+    let s = at(3);
+    s = wizardReducer(s, { type: "TOGGLE_GITHUB_ME", name: "alex@example.com" });
+    s = wizardReducer(s, { type: "TOGGLE_GITHUB_ME", name: "alex@work.example.com" });
+    expect(s.meGithub).toEqual(["alex@example.com", "alex@work.example.com"]);
+    s = wizardReducer(s, { type: "TOGGLE_GITHUB_ME", name: "alex@example.com" });
+    expect(s.meGithub).toEqual(["alex@work.example.com"]);
+    expect(buildConfigFromState(s).me.github).toEqual(["alex@work.example.com"]);
+    // GitHub toggles don't disturb an in-progress build either (buildReset covers done/error).
+    const done = at(6, { buildState: "done", warnings: [{ text: "old" }] });
+    expect(wizardReducer(done, { type: "TOGGLE_GITHUB_ME", name: "a@b.c" }).buildState).toBe("idle");
+  });
+
   test("skip-me clears selections and the built config carries empty me", () => {
     let s = at(3);
     s = wizardReducer(s, { type: "TOGGLE_WHATSAPP_ME", name: "Alex" });
     s = wizardReducer(s, { type: "SET_REDDIT_ME", name: "u/alex" });
+    s = wizardReducer(s, { type: "TOGGLE_GITHUB_ME", name: "alex@example.com" });
     s = wizardReducer(s, { type: "SKIP_ME" });
     expect(s.skipMe).toBe(true);
     expect(s.meWhatsapp).toEqual([]);
     expect(s.meReddit).toBe("");
+    expect(s.meGithub).toEqual([]);
     // Selecting again un-skips.
     s = wizardReducer(s, { type: "TOGGLE_WHATSAPP_ME", name: "Alex" });
     expect(s.skipMe).toBe(false);
     const cfg = buildConfigFromState({ ...s, skipMe: true });
-    expect(cfg.me).toEqual({ whatsapp: [], instagram: [], reddit: "" });
+    expect(cfg.me).toEqual({ whatsapp: [], instagram: [], reddit: "", github: [] });
   });
 
   test("buildConfigFromState maps the wizard answers", () => {
@@ -132,7 +148,7 @@ describe("wizard reducer", () => {
       timezone: "Europe/London",
       language: "tr",
       anonymize_contacts: false,
-      me: { whatsapp: [], instagram: [], reddit: "" },
+      me: { whatsapp: [], instagram: [], reddit: "", github: [] },
     });
   });
 
@@ -177,7 +193,7 @@ describe("wizard reducer", () => {
 
   test("changing files, year or timezone invalidates cached candidates", () => {
     const withCandidates = at(3, {
-      candidates: { whatsapp: ["Alex"], instagram: [], reddit: [] },
+      candidates: { whatsapp: ["Alex"], instagram: [], reddit: [], github: [] },
     });
     expect(wizardReducer(withCandidates, { type: "SET_FILES", files: [] }).candidates).toBeNull();
     expect(wizardReducer(withCandidates, { type: "SET_YEAR", year: 2024 }).candidates).toBeNull();

@@ -15,6 +15,11 @@
 //                segment; several split takeout-*.zip parts merge here)
 //                Google Photos sidecars -> /data/google/photos/...
 //   steam     -> /data/steam/<name>.txt
+//   github    -> one "Export account data" archive at a time (.tar.gz as
+//                downloaded, or a .zip repack of the same tree); the worker
+//                streams it, keeps repositories_*.json + the bare repos'
+//                HEAD/packed-refs/refs/pack+loose objects as Blobs and
+//                mounts them read-only at /data/github (see tar.ts)
 //
 // Text entries (.json/.html/.htm/.csv/.txt) are extracted with real
 // content; every other entry becomes an empty placeholder file at the same
@@ -24,8 +29,10 @@
 // the directory and extracted entries are ever materialized — never a
 // whole multi-hundred-MB archive via arrayBuffer().
 
+import { hasSteamTransaction } from "./steamSniff";
 import { BlobReader, ZipReader, type Entry } from "@zip.js/zip.js";
 
+import { isGithubTarName, keptGithubPath, sniffGithubTar } from "./tar";
 import type { Platform } from "./types";
 
 export const VIRTUAL_DIRS = {
@@ -35,6 +42,7 @@ export const VIRTUAL_DIRS = {
   googleExport: "/data/google/export",
   googlePhotos: "/data/google/photos",
   steam: "/data/steam",
+  github: "/data/github",
 } as const;
 
 export const TEXT_EXTENSIONS = new Set([".json", ".html", ".htm", ".csv", ".txt"]);
@@ -54,7 +62,9 @@ export type LayoutOp =
     }
   | { kind: "extract"; platform: Platform; source: File; entryName: string; destPath: string }
   | { kind: "placeholder"; platform: Platform; source: File; entryName: string; destPath: string }
-  | { kind: "copyFile"; platform: "steam"; source: File; destPath: string };
+  | { kind: "copyFile"; platform: "steam"; source: File; destPath: string }
+  /** One GitHub archive (tar as downloaded, or zip repack); worker streams it into Blob mounts. */
+  | { kind: "githubArchive"; platform: "github"; source: File; format: "tar" | "zip" };
 
 /** A file that was recognized but cannot be used, with the reason. */
 export type RejectedFile = { name: string; reason: "encrypted-zip" };
@@ -67,6 +77,8 @@ export type LayoutPlan = {
   rejected: RejectedFile[];
   /** Platforms with at least one recognized input file. */
   platforms: Record<Platform, boolean>;
+  /** Earlier GitHub archives dropped because only the last one in a batch is used. */
+  githubDropped: string[];
 };
 
 const REDDIT_CSVS = new Set([
@@ -127,6 +139,9 @@ export function classifyZipEntries(rawEntries: string[]): Platform | null {
   // Instagram: your_instagram_activity/ is the builder's anchor directory.
   if (segmentLists.some((s) => s.includes("your_instagram_activity"))) return "instagram";
 
+  // GitHub export repack: repositories metadata and/or bare repos.
+  if (entries.some((e) => keptGithubPath(e) !== null)) return "github";
+
   const hasPlatformDir = segmentLists.some((s) =>
     s.some((seg) => seg === "Takeout" || seg === "your_instagram_activity" || seg === "repositories"),
   );
@@ -166,11 +181,16 @@ export function isWhatsAppChatFileName(name: string): boolean {
   );
 }
 
-/** Sniff a loose .txt: WhatsApp chat export vs Steam purchase history. */
-export function sniffTxtKind(head: string, fileName: string): "whatsapp" | "steam" {
+/**
+ * Sniff a loose .txt: WhatsApp chat export, Steam purchase history, or
+ * neither (null → unrecognized). Steam needs a real transaction block, so a
+ * random notes file is no longer taken for Steam.
+ */
+export function sniffTxtKind(head: string, fileName: string): "whatsapp" | "steam" | null {
   if (WHATSAPP_LINE_RE.test(head)) return "whatsapp";
+  if (hasSteamTransaction(head)) return "steam";
   if (isWhatsAppChatFileName(fileName)) return "whatsapp";
-  return "steam";
+  return null;
 }
 
 function commonPrefixLength(segmentLists: string[][]): number {
@@ -308,9 +328,19 @@ export async function planFiles(files: File[]): Promise<LayoutPlan> {
     reddit: false,
     google: false,
     steam: false,
+    github: false,
   };
   const usedMountNames = new Set<string>();
   const usedSteamNames = new Set<string>();
+  // Only one GitHub archive is used at a time: the last one in the batch
+  // wins, earlier ones are reported as dropped (visible replacement note).
+  const githubDropped: string[] = [];
+  let pendingGithubOp: Extract<LayoutOp, { kind: "githubArchive" }> | null = null;
+  const stageGithub = (op: Extract<LayoutOp, { kind: "githubArchive" }>) => {
+    if (pendingGithubOp) githubDropped.push(pendingGithubOp.source.name);
+    pendingGithubOp = op;
+    platforms.github = true;
+  };
 
   for (const file of files) {
     const fileName = sanitizeFileName(file.name);
@@ -318,7 +348,12 @@ export async function planFiles(files: File[]): Promise<LayoutPlan> {
 
     if (lower.endsWith(".txt")) {
       const head = await file.slice(0, 32768).text();
-      if (sniffTxtKind(head, fileName) === "whatsapp") {
+      const kind = sniffTxtKind(head, fileName);
+      if (kind === null) {
+        unrecognized.push(fileName);
+        continue;
+      }
+      if (kind === "whatsapp") {
         const zipName = uniquify(fileName.replace(/\.txt$/i, ".zip"), usedMountNames);
         platforms.whatsapp = true;
         ops.push({
@@ -338,8 +373,19 @@ export async function planFiles(files: File[]): Promise<LayoutPlan> {
       continue;
     }
 
+    if (isGithubTarName(lower)) {
+      stageGithub({ kind: "githubArchive", platform: "github", source: file, format: "tar" });
+      continue;
+    }
+
     if (!lower.endsWith(".zip")) {
-      unrecognized.push(fileName);
+      // Misnamed download: sniff the content for a GitHub tar before
+      // giving up (bounded read; see tar.ts sniffGithubTar).
+      if (await sniffGithubTar(file)) {
+        stageGithub({ kind: "githubArchive", platform: "github", source: file, format: "tar" });
+      } else {
+        unrecognized.push(fileName);
+      }
       continue;
     }
 
@@ -375,6 +421,13 @@ export async function planFiles(files: File[]): Promise<LayoutPlan> {
       continue;
     }
 
+    if (platform === "github") {
+      // Zip repack of the same export tree: the worker streams kept
+      // entries out as Blobs (pack files must not land in MEMFS/Wasm).
+      stageGithub({ kind: "githubArchive", platform: "github", source: file, format: "zip" });
+      continue;
+    }
+
     const igStrip = platform === "instagram" ? instagramStrip(names) : 0;
     fileEntries.forEach((entry, i) => {
       const path = normalized[i];
@@ -394,5 +447,6 @@ export async function planFiles(files: File[]): Promise<LayoutPlan> {
     });
   }
 
-  return { ops, unrecognized, rejected, platforms };
+  if (pendingGithubOp) ops.push(pendingGithubOp);
+  return { ops, unrecognized, rejected, platforms, githubDropped };
 }

@@ -10,6 +10,7 @@ output directory::
       reddit-export.zip                               (GDPR CSVs at the zip root)
       google-takeout.zip                              (Takeout/... YouTube + My Activity + Photos sidecars)
       steam-purchases.txt                             (pasted Steam purchase history)
+      github-export.tar.gz                            (GitHub "Export account data" archive)
 
 Command line (from ``pipeline/``, documented in the Lane A report)::
 
@@ -29,7 +30,10 @@ import argparse
 import csv
 import io
 import json
+import os
 import shutil
+import subprocess
+import tarfile
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,6 +45,14 @@ FRIEND = "Sam Sample"
 TEAMMATE = "Jamie Example"
 IG_ME = "Alex Example"
 REDDIT_ME = "alex_example"
+GITHUB_ME_EMAIL = "alex.example@example.com"
+GITHUB_OTHER_EMAIL = "sam.sample@example.com"
+GITHUB_OWNER = "alex-example"
+GITHUB_PUBLIC_REPO = "sample-public"
+GITHUB_PRIVATE_REPO = "sample-private"
+# "me" commits inside the fixture year: 3 in the public repo + 1 in the private
+# repo (one extra public commit is dated the year before and must not count).
+GITHUB_ME_COMMITS = 4
 
 # ---------------------------------------------------------------------------
 # small helpers
@@ -398,6 +410,123 @@ def _write_steam(out: Path, year: int) -> Path:
     return path
 
 
+def _git(cwd: Path, *args: str, env: dict | None = None) -> str:
+    out = subprocess.run(
+        ["git", "-C", str(cwd), *args],
+        check=True,
+        env={**os.environ, **(env or {})},
+        capture_output=True,
+        text=True,
+    )
+    return out.stdout.strip()
+
+
+def _git_global(*args: str) -> str:
+    out = subprocess.run(["git", *args], check=True, capture_output=True, text=True)
+    return out.stdout.strip()
+
+
+def _github_commit(work: Path, files: dict[str, str], *, when: str, email: str) -> None:
+    for rel, content in files.items():
+        path = work / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    _git(work, "add", "-A")
+    _git(
+        work,
+        "commit",
+        "-qm",
+        "synthetic fixture commit",
+        env={
+            "GIT_AUTHOR_DATE": when,
+            "GIT_COMMITTER_DATE": when,
+            "GIT_AUTHOR_EMAIL": email,
+            "GIT_AUTHOR_NAME": "Synthetic",
+            "GIT_COMMITTER_EMAIL": email,
+            "GIT_COMMITTER_NAME": "Synthetic",
+        },
+    )
+
+
+def _write_github(out: Path, year: int) -> Path | None:
+    """GitHub "Export account data" tar.gz: metadata JSON + packed bare repos.
+
+    Returns None when no git binary is available (the fixture generator then
+    simply omits GitHub, like a user who never exported it)."""
+    if shutil.which("git") is None:
+        return None
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="wrapped-gh-fixture-") as td:
+        root = Path(td)
+
+        def make_work(name: str, commits: list[tuple[dict[str, str], str, str]]) -> Path:
+            work = root / name
+            work.mkdir(parents=True)
+            _git_global("init", "-q", "-b", "main", str(work))
+            _git(work, "config", "user.email", GITHUB_ME_EMAIL)
+            _git(work, "config", "user.name", "Synthetic")
+            for files, when, email in commits:
+                _github_commit(work, files, when=when, email=email)
+            return work
+
+        # Repetitive, growing file content so repacking produces deltas.
+        grown = {n: "".join(f"synthetic line {i}\n" for i in range(60 * n)) for n in (1, 2, 3)}
+        public_work = make_work(
+            "public-work",
+            [
+                ({"src/main.ts": grown[1], "README.md": "synthetic public repo\n"}, f"{year - 1}-06-01T10:00:00+00:00", GITHUB_ME_EMAIL),
+                ({"src/main.ts": grown[2]}, f"{year}-03-01T10:00:00+00:00", GITHUB_ME_EMAIL),
+                ({"src/util.py": "def synthetic() -> int:\n    return 1\n"}, f"{year}-03-02T11:00:00+00:00", GITHUB_ME_EMAIL),
+                ({"src/util.py": "def synthetic() -> int:\n    return 2\n"}, f"{year}-03-03T12:00:00+00:00", GITHUB_OTHER_EMAIL),
+                ({"src/main.ts": grown[3], "src/util.py": "def synthetic() -> int:\n    return 3\n"}, f"{year}-03-04T13:00:00+00:00", GITHUB_ME_EMAIL),
+            ],
+        )
+        private_work = make_work(
+            "private-work",
+            [
+                ({"secret-notes.ts": "synthetic private work\n"}, f"{year}-04-01T09:00:00+00:00", GITHUB_ME_EMAIL),
+            ],
+        )
+
+        export = root / "export"
+        (export / "repositories" / GITHUB_OWNER).mkdir(parents=True)
+        for work, repo in ((public_work, GITHUB_PUBLIC_REPO), (private_work, GITHUB_PRIVATE_REPO)):
+            bare = export / "repositories" / GITHUB_OWNER / f"{repo}.git"
+            _git_global("clone", "-q", "--bare", str(work), str(bare))
+            _git(bare, "pack-refs", "--all")
+            _git(bare, "repack", "-adf", "--depth=50", "-q")
+            _git(bare, "prune-packed")
+
+        meta = [
+            {
+                "name": GITHUB_PUBLIC_REPO,
+                "url": f"https://github.com/{GITHUB_OWNER}/{GITHUB_PUBLIC_REPO}",
+                "private": False,
+                "created_at": f"{year}-01-15T00:00:00Z",
+            },
+            {
+                "name": GITHUB_PRIVATE_REPO,
+                "url": f"https://github.com/{GITHUB_OWNER}/{GITHUB_PRIVATE_REPO}",
+                "private": True,
+                "created_at": f"{year}-02-01T00:00:00Z",
+            },
+        ]
+        (export / "repositories_000001.json").write_text(json.dumps(meta), encoding="utf-8")
+        # Junk that a browser extractor must discard while streaming.
+        (export / "profile.json").write_text(json.dumps({"login": GITHUB_OWNER}), encoding="utf-8")
+        (export / "notes.txt").write_text("synthetic discard me\n", encoding="utf-8")
+
+        path = out / "github-export.tar.gz"
+        with tarfile.open(path, "w:gz") as tf:
+            for item in sorted(export.rglob("*")):
+                # Directory entries too: a bare repo whose refs were all
+                # packed into packed-refs has empty refs/ dirs, and git
+                # only recognizes the directory as a git dir with them.
+                tf.add(item, arcname=item.relative_to(export).as_posix(), recursive=False)
+        return path
+
+
 # ---------------------------------------------------------------------------
 # public API
 # ---------------------------------------------------------------------------
@@ -406,12 +535,14 @@ def generate_fixtures(out_dir, year: int = 2026) -> dict[str, list[str]]:
     """Write all synthetic raw-export fixtures under ``out_dir``; return their paths."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    github = _write_github(out, year)
     written = {
         "whatsapp": [str(p) for p in _write_whatsapp(out)],
         "instagram": [str(_write_instagram(out, year))],
         "reddit": [str(_write_reddit(out, year))],
         "google": [str(_write_google(out, year))],
         "steam": [str(_write_steam(out, year))],
+        "github": [str(github)] if github else [],
     }
     return written
 
@@ -448,6 +579,13 @@ def extract_to_cli_data(raw_dir, data_dir) -> Path:
         steam_dest = data / "steam" / "purchases.txt"
         steam_dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(steam_src, steam_dest)
+
+    github_src = raw / "github-export.tar.gz"
+    if github_src.is_file():
+        github_dest = data / "github"
+        github_dest.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(github_src, "r:gz") as tf:
+            tf.extractall(github_dest, filter="data")
     return data
 
 

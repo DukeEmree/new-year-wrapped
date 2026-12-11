@@ -129,6 +129,24 @@ const SECTIONS: Section[] = [
     // Steam account page (step 1 starts from the username menu next to it).
     officialUrl: "https://store.steampowered.com/account/history/",
   },
+  {
+    id: "github",
+    color: "#a78bfa",
+    name: "guideGithubName",
+    unlocks: "guideGithubUnlocks",
+    time: "guideGithubTime",
+    timeDetail: "guideGithubTimeDetail",
+    steps: [
+      { title: "guideGithubStep1Title", body: "guideGithubStep1Body" },
+      { title: "guideGithubStep2Title", body: "guideGithubStep2Body" },
+      { title: "guideGithubStep3Title", body: "guideGithubStep3Body" },
+      { title: "guideGithubStep4Title", body: "guideGithubStep4Body" },
+    ],
+    drop: "guideGithubDrop",
+    pitfalls: ["guideGithubPitfall1", "guideGithubPitfall2", "guideGithubPitfall3"],
+    // GitHub account settings (the export itself lives under Settings → Account).
+    officialUrl: "https://github.com/settings/account",
+  },
 ];
 
 const SECTION_BY_ID: Record<GuidePlatform, Section> = Object.fromEntries(SECTIONS.map((s) => [s.id, s])) as Record<
@@ -202,7 +220,7 @@ export function Guide({
         <h2 className="text-xl font-extrabold text-amber-200 sm:text-2xl">{t.guideRequestFirstTitle}</h2>
         <p className="mt-2 max-w-[68ch] leading-relaxed text-paper-dim">{t.guideRequestFirstBody}</p>
         <ul className="mt-4 flex flex-wrap gap-2">
-          {(["instagram", "google", "reddit"] as GuidePlatform[]).map((id) => {
+          {(["instagram", "google", "reddit", "github"] as GuidePlatform[]).map((id) => {
             const s = SECTION_BY_ID[id];
             return (
               <li key={id}>

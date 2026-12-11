@@ -123,6 +123,7 @@ const peopleCandidates = JSON.parse(
         whatsapp: candidates.whatsapp?.[0] ? [candidates.whatsapp[0]] : [],
         instagram: candidates.instagram?.[0] ? [candidates.instagram[0]] : [],
         reddit: "",
+        github: candidates.github?.[0] ? [candidates.github[0]] : [],
       },
     }),
   ),
@@ -136,6 +137,7 @@ const cfg = {
     whatsapp: candidates.whatsapp?.[0] ? [candidates.whatsapp[0]] : [],
     instagram: candidates.instagram?.[0] ? [candidates.instagram[0]] : [],
     reddit: candidates.reddit?.[0] ?? "",
+    github: candidates.github?.[0] ? [candidates.github[0]] : [],
   },
 };
 // Link the top direct chats from both platforms (same fixture person) so the
@@ -152,9 +154,15 @@ if (peopleCandidates.whatsapp?.[0] && peopleCandidates.instagram?.[0]) {
 const progressStages = [];
 const built = JSON.parse(
   web.build("/data", JSON.stringify(cfg), "/out", (stage, fraction) => {
-    progressStages.push({ stage, fraction });
+    progressStages.push({ stage, fraction, atMs: Date.now() });
   }),
 );
+// Time spent inside the github stage (between its start progress event and
+// the overall stage's) — the pure-Python reader running under Pyodide.
+const githubStageAt = progressStages.find((s) => s.stage === "github")?.atMs;
+const overallStageAt = progressStages.find((s) => s.stage === "overall")?.atMs;
+const githubBuildMs =
+  githubStageAt !== undefined && overallStageAt !== undefined ? overallStageAt - githubStageAt : null;
 rmSync(tmpRoot, { recursive: true, force: true });
 
 // Every listed media path must exist (non-empty) under /out.
@@ -233,6 +241,7 @@ const summary = {
     schemaValid: schemaOk,
     progressEvents: progressStages.length,
     progressLast: progressStages.at(-1) ?? null,
+    githubBuildMs,
   },
 };
 console.log(JSON.stringify(summary));
@@ -240,11 +249,12 @@ console.log(JSON.stringify(summary));
 // Hard checks so CI fails loudly on regressions.
 const ready = Object.values(scan).filter((p) => p.status === "ready").length;
 const allSections =
-  sections.whatsapp && sections.instagram && sections.reddit && (sections.youtube || sections.google) && sections.steam && !sections.github;
+  sections.whatsapp && sections.instagram && sections.reddit && (sections.youtube || sections.google) && sections.steam && sections.github;
 if (
   !importsOk ||
-  ready < 5 ||
+  ready < 6 ||
   candidates.whatsapp.length < 1 ||
+  candidates.github.length < 1 ||
   peopleCandidates.whatsapp.length < 1 ||
   peopleCandidates.instagram.length < 1 ||
   !summary.peopleMerged ||

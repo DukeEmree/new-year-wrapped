@@ -70,6 +70,7 @@ export type WizardState = {
   meWhatsapp: string[];
   meInstagram: string[];
   meReddit: string;
+  meGithub: string[];
   skipMe: boolean;
   peopleCandidates: PeopleCandidates | null;
   peopleLinks: PeopleLink[];
@@ -139,6 +140,7 @@ export function initialWizardState(now: Date = new Date(), timezone: string = br
     meWhatsapp: [],
     meInstagram: [],
     meReddit: "",
+    meGithub: [],
     skipMe: false,
     peopleCandidates: null,
     peopleLinks: [],
@@ -168,6 +170,7 @@ export type WizardAction =
   | { type: "TOGGLE_WHATSAPP_ME"; name: string }
   | { type: "TOGGLE_INSTAGRAM_ME"; name: string }
   | { type: "SET_REDDIT_ME"; name: string }
+  | { type: "TOGGLE_GITHUB_ME"; name: string }
   | { type: "SKIP_ME" }
   | { type: "SET_PEOPLE_CANDIDATES"; candidates: PeopleCandidates }
   | { type: "TOGGLE_PEOPLE_LINK"; link: PeopleLink }
@@ -240,6 +243,7 @@ export function buildConfigFromState(state: WizardState): BuildConfig {
       whatsapp: state.skipMe ? [] : [...state.meWhatsapp],
       instagram: state.skipMe ? [] : [...state.meInstagram],
       reddit: state.skipMe ? "" : state.meReddit,
+      github: state.skipMe ? [] : [...state.meGithub],
     },
     // Omitted when empty: old saved configs have no `people` at all.
     ...(people.length > 0 ? { people } : {}),
@@ -303,8 +307,11 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
     case "SET_REDDIT_ME":
       // Reddit identity does not affect the WhatsApp/Instagram people lists.
       return { ...state, ...buildReset(state), skipMe: false, meReddit: action.name };
+    case "TOGGLE_GITHUB_ME":
+      // GitHub identity (emails) does not affect the people lists either.
+      return { ...state, ...buildReset(state), skipMe: false, meGithub: toggle(state.meGithub, action.name) };
     case "SKIP_ME":
-      return { ...state, ...buildReset(state), ...peopleInvalidation(), skipMe: true, meWhatsapp: [], meInstagram: [], meReddit: "" };
+      return { ...state, ...buildReset(state), ...peopleInvalidation(), skipMe: true, meWhatsapp: [], meInstagram: [], meReddit: "", meGithub: [] };
     case "SET_PEOPLE_CANDIDATES":
       return { ...state, peopleCandidates: action.candidates, peopleLinks: prunePeopleLinks(state.peopleLinks, action.candidates) };
     case "TOGGLE_PEOPLE_LINK": {

@@ -16,7 +16,7 @@ export type MockEngineOptions = {
   loadDemoStats?: () => Promise<Stats>;
 };
 
-const PLATFORMS: Platform[] = ["whatsapp", "instagram", "reddit", "google", "steam"];
+const PLATFORMS: Platform[] = ["whatsapp", "instagram", "reddit", "google", "steam", "github"];
 
 /** 1x1 transparent PNG — the mock's generated sticker. */
 const PNG_1X1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=";
@@ -27,6 +27,7 @@ function delay(ms: number): Promise<void> {
 
 function platformFor(fileName: string): Platform | null {
   const n = fileName.toLowerCase();
+  if (/\.(tar\.gz|tgz|tar)$/.test(n) || /github|repositories_0/.test(n)) return "github";
   if (/whatsapp|_chat\.|chat-\d|wa[_-]|^chat/.test(n)) return "whatsapp";
   if (/instagram|your_instagram|ig[_-]|meta[_-]/i.test(n)) return "instagram";
   if (/reddit/.test(n)) return "reddit";
@@ -39,6 +40,7 @@ const FAKE_CANDIDATES: Candidates = {
   whatsapp: ["Alex Sample", "Sam Sample"],
   instagram: ["alex.sample"],
   reddit: ["u/alex-sample"],
+  github: ["alex.sample@example.com", "sam.sample@example.com"],
 };
 
 const FAKE_PEOPLE_CANDIDATES: PeopleCandidates = {
@@ -113,6 +115,7 @@ export function createMockEngine(opts: MockEngineOptions = {}): Engine {
         whatsapp: present("whatsapp") ? [...FAKE_CANDIDATES.whatsapp] : [],
         instagram: present("instagram") ? [...FAKE_CANDIDATES.instagram] : [],
         reddit: present("reddit") ? [...FAKE_CANDIDATES.reddit] : [],
+        github: present("github") ? [...FAKE_CANDIDATES.github] : [],
       };
     },
 
@@ -135,6 +138,7 @@ export function createMockEngine(opts: MockEngineOptions = {}): Engine {
       if (files.length === 0 || s.platforms.reddit.status !== "missing") stages.push("reddit");
       if (files.length === 0 || s.platforms.google.status !== "missing") stages.push("google");
       if (files.length === 0 || s.platforms.steam.status !== "missing") stages.push("steam");
+      if (files.length === 0 || s.platforms.github.status !== "missing") stages.push("github");
       stages.push("overall");
 
       // Announce the runtime is ready, then walk the per-platform stages.

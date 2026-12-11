@@ -10,9 +10,10 @@
 
 import { BlobReader, BlobWriter, TextReader, ZipReader, ZipWriter, type Entry } from "@zip.js/zip.js";
 
-import { mountIdentityKey, planFiles, wrapMountFile, type LayoutOp, type LayoutPlan } from "./layout";
+import { VIRTUAL_DIRS, mountIdentityKey, planFiles, wrapMountFile, type LayoutOp, type LayoutPlan } from "./layout";
 import type { WorkerRequest, WorkerResponse } from "./protocol";
-import type { BuildConfig, Candidates, PeopleCandidates, Platform, Progress, ScanResult } from "./types";
+import { collectGithubBlobsFromFile, keptGithubPath, mergeRepositoriesJson, type GithubBlob } from "./tar";
+import type { BuildConfig, Candidates, PeopleCandidates, Platform, Progress, ScanResult, ScanNote } from "./types";
 import { normalizeBuildWarnings } from "./warnings";
 
 interface WorkerScopeLike {
@@ -38,7 +39,7 @@ interface PyodideLike {
 
 type LoadPyodide = (options: { indexURL: string }) => Promise<PyodideLike>;
 
-const PLATFORM_KEYS: Platform[] = ["whatsapp", "instagram", "reddit", "google", "steam"];
+const PLATFORM_KEYS: Platform[] = ["whatsapp", "instagram", "reddit", "google", "steam", "github"];
 const EMOJI_WHEEL = "emoji-2.16.0-py3-none-any.whl";
 
 let pyodide: PyodideLike | null = null;
@@ -64,6 +65,22 @@ let whatsappMountFiles: File[] = [];
 let whatsappMountNames = new Set<string>();
 let whatsappMountIdentities = new Set<string>();
 let whatsappMounted = false;
+// GitHub archive staging: kept entries as Blobs (never copied into Wasm
+// memory), mounted read-only at /data/github. One archive at a time.
+let githubBlobs: GithubBlob[] = [];
+let githubIdentity: string | null = null;
+let githubSourceName = "";
+let githubMounted = false;
+let githubNotes: ScanNote[] = [];
+
+function addGithubNote(note: ScanNote): void {
+  const key = JSON.stringify(note);
+  if (!githubNotes.some((n) => JSON.stringify(n) === key)) githubNotes.push(note);
+}
+
+function markUnrecognized(name: string): void {
+  if (!unrecognizedCumulative.includes(name)) unrecognizedCumulative.push(name);
+}
 
 function send(message: WorkerResponse) {
   scope.postMessage(message);
@@ -151,6 +168,82 @@ async function synthZipFile(op: Extract<LayoutOp, { kind: "mount" }>): Promise<F
   return new File([blob], op.destName, { type: "application/zip" });
 }
 
+/** Zip repack of a GitHub export: kept entries out as Blobs, metadata merged. */
+async function collectGithubBlobsFromZip(file: File): Promise<GithubBlob[]> {
+  const reader = new ZipReader(new BlobReader(file));
+  const blobs: GithubBlob[] = [];
+  const metaTexts: string[] = [];
+  try {
+    const entries = await reader.getEntries({ filenameValidation: "tolerant" });
+    for (const entry of entries) {
+      if (entry.directory) continue;
+      const canonical = keptGithubPath(entry.filename);
+      if (!canonical) continue;
+      const blob = await entry.getData(new BlobWriter());
+      if (/^repositories_\d+\.json$/.test(canonical)) metaTexts.push(await blob.text());
+      else blobs.push({ name: canonical, data: blob });
+    }
+  } finally {
+    await reader.close();
+  }
+  if (metaTexts.length > 0) {
+    blobs.unshift({
+      name: "repositories_000001.json",
+      data: new Blob([mergeRepositoriesJson(metaTexts)], { type: "application/json" }),
+    });
+  }
+  return blobs;
+}
+
+function githubArchiveIdentity(source: File): string {
+  return `${source.name}\u0000${source.size}\u0000${source.lastModified}`;
+}
+
+/**
+ * Stage one GitHub archive (replacing any previously staged one). Tar
+ * archives stream through DecompressionStream + the tar reader (tar.ts);
+ * pack files accumulate as Blobs and are mounted via WORKERFS at
+ * /data/github — never in Wasm memory. An archive that yields no kept
+ * entries is reported as unrecognized and the previous staging is kept.
+ */
+async function applyGithubArchive(
+  op: Extract<LayoutOp, { kind: "githubArchive" }>,
+  onFileProgress: (fraction: number) => void,
+): Promise<void> {
+  const identity = githubArchiveIdentity(op.source);
+  if (identity === githubIdentity && githubBlobs.length > 0) return; // cumulative re-plan of the same archive
+
+  let staged: GithubBlob[];
+  try {
+    staged =
+      op.format === "zip"
+        ? await collectGithubBlobsFromZip(op.source)
+        : await collectGithubBlobsFromFile(op.source, { onProgress: onFileProgress });
+  } catch {
+    markUnrecognized(op.source.name);
+    return;
+  }
+  if (staged.length === 0) {
+    markUnrecognized(op.source.name);
+    return;
+  }
+
+  if (githubBlobs.length > 0 && githubIdentity !== identity) {
+    addGithubNote({ code: "github-replaced", name: op.source.name, previous: githubSourceName });
+  }
+  githubBlobs = staged;
+  githubIdentity = identity;
+  githubSourceName = op.source.name;
+  if (pyodide && githubMounted) {
+    try {
+      pyodide.FS.unmount(VIRTUAL_DIRS.github);
+    } catch {
+      // already unmounted
+    }
+    githubMounted = false;
+  }
+}
+
 async function applyPlan(plan: LayoutPlan, id: number): Promise<void> {
   if (!pyodide) throw new Error("Pyodide runtime is not initialized");
   const fs = pyodide.FS;
@@ -169,6 +262,14 @@ async function applyPlan(plan: LayoutPlan, id: number): Promise<void> {
 
   const total = Math.max(1, plan.ops.length);
   let done = 0;
+  // Archives dropped by the planner (only the last GitHub archive in a
+  // batch is used) get the same visible replacement note as a staged swap.
+  const keptGithubOp = plan.ops.find((o) => o.kind === "githubArchive");
+  if (keptGithubOp && plan.githubDropped) {
+    for (const previous of plan.githubDropped) {
+      addGithubNote({ code: "github-replaced", name: keptGithubOp.source.name, previous });
+    }
+  }
   try {
     for (const op of plan.ops) {
       if (op.kind === "mount") {
@@ -181,6 +282,8 @@ async function applyPlan(plan: LayoutPlan, id: number): Promise<void> {
           whatsappMountFiles.push(wrapMountFile(file, op.destName, whatsappMountNames));
           whatsappMountIdentities.add(identity);
         }
+      } else if (op.kind === "githubArchive") {
+        await applyGithubArchive(op, (fraction) => progress(id, "files", (done + fraction) / total));
       } else if (op.kind === "copyFile") {
         mkdirParents(fs, op.destPath);
         fs.writeFile(op.destPath, new Uint8Array(await op.source.arrayBuffer()));
@@ -223,6 +326,25 @@ async function applyPlan(plan: LayoutPlan, id: number): Promise<void> {
     fs.mount(fs.filesystems.WORKERFS, { files: [...whatsappMountFiles] }, "/data/whatsapp/chats");
     whatsappMounted = true;
   }
+  if (githubBlobs.length) {
+    fs.mkdirTree(VIRTUAL_DIRS.github);
+    if (githubMounted) {
+      try {
+        fs.unmount(VIRTUAL_DIRS.github);
+      } catch {
+        githubMounted = false;
+      }
+    }
+    // One WORKERFS mount of Blob entries: nested relative names create the
+    // bare repo tree (a leading "/" would create an empty-named parent dir
+    // and hide every file); Python's pure git reader reads packs by seek.
+    fs.mount(
+      fs.filesystems.WORKERFS,
+      { blobs: githubBlobs.map((b) => ({ name: b.name, data: b.data })) },
+      VIRTUAL_DIRS.github,
+    );
+    githubMounted = true;
+  }
   progress(id, "files", 1);
 }
 
@@ -243,11 +365,12 @@ async function scanNow(): Promise<ScanResult> {
     platforms: normalizeScan(webModule.scan("/data")),
     unrecognized: [...unrecognizedCumulative],
     rejected: [...rejectedCumulative],
+    ...(githubNotes.length ? { notes: githubNotes.map((n) => ({ ...n })) } : {}),
   };
 }
 
 function normalizeStage(stage: unknown): Progress["stage"] {
-  const known: Progress["stage"][] = ["runtime", "files", "whatsapp", "instagram", "reddit", "google", "steam", "overall", "done"];
+  const known: Progress["stage"][] = ["runtime", "files", "whatsapp", "instagram", "reddit", "google", "steam", "github", "overall", "done"];
   return known.includes(stage as Progress["stage"]) ? (stage as Progress["stage"]) : "overall";
 }
 
@@ -311,6 +434,7 @@ async function handleMessage(msg: WorkerRequest): Promise<void> {
             whatsapp: parsed.whatsapp ?? [],
             instagram: parsed.instagram ?? [],
             reddit: parsed.reddit ?? [],
+            github: parsed.github ?? [],
           },
         });
         return;
@@ -342,6 +466,10 @@ async function handleMessage(msg: WorkerRequest): Promise<void> {
         whatsappMountFiles = [];
         whatsappMountNames = new Set<string>();
         whatsappMountIdentities = new Set<string>();
+        githubBlobs = [];
+        githubIdentity = null;
+        githubSourceName = "";
+        githubNotes = [];
         if (pyodide && whatsappMounted) {
           try {
             pyodide.FS.unmount("/data/whatsapp/chats");
@@ -349,6 +477,14 @@ async function handleMessage(msg: WorkerRequest): Promise<void> {
             // already unmounted
           }
           whatsappMounted = false;
+        }
+        if (pyodide && githubMounted) {
+          try {
+            pyodide.FS.unmount(VIRTUAL_DIRS.github);
+          } catch {
+            // already unmounted
+          }
+          githubMounted = false;
         }
         if (pyodide) {
           pyodide.runPython(

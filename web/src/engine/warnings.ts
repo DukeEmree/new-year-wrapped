@@ -16,6 +16,9 @@ export const WARNING_CODE_KEYS = {
   instagram_unmatched: "buildWarningUnmatchedInstagram",
   voice_note_durations: "buildWarningVoiceNotes",
   no_whatsapp_zips: "buildWarningNoWhatsappZips",
+  github_no_email: "buildWarningGithubNoEmail",
+  github_no_commits: "buildWarningGithubNoCommits",
+  github_unmatched: "buildWarningGithubUnmatched",
   section_null: "buildWarningSectionNull",
 } as const satisfies Record<string, keyof Dictionary>;
 

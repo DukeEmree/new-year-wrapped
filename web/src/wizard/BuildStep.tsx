@@ -12,6 +12,7 @@ const STAGE_KEYS: Record<Progress["stage"], keyof Dictionary> = {
   reddit: "stageReddit",
   google: "stageGoogle",
   steam: "stageSteam",
+  github: "stageGithub",
   overall: "stageOverall",
   done: "stageDone",
 };

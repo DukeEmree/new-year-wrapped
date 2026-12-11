@@ -3,12 +3,14 @@
 All three functions are JSON-in/JSON-out strings so the Web Worker can call
 them through Pyodide without proxies:
 
-- ``scan(data_dir)`` -> JSON of ``ScanResult["platforms"]`` for the 5 web
+- ``scan(data_dir)`` -> JSON of ``ScanResult["platforms"]`` for the 6 web
   platforms: ``{platform: {"status": ..., "detail": {format, counts...}}}``
-  derived from ``wrapped.doctor._platforms_status`` (GitHub excluded;
-  ``unrecognized`` is filled in by JS).
+  derived from ``wrapped.doctor._platforms_status`` (``unrecognized`` is
+  filled in by JS).
 - ``candidates(data_dir, cfg_json)`` -> JSON ``{"whatsapp": [...],
-  "instagram": [...], "reddit": [...]}`` of candidate ``me`` names, reusing
+  "instagram": [...], "reddit": [...], "github": [...]}`` of candidate
+  ``me`` names (GitHub candidates are commit author emails in the target
+  year, most frequent first — shown locally only, never in stats), reusing
   the same helpers the CLI ``--show-candidates`` path uses.
 - ``people_candidates(data_dir, cfg_json)`` -> JSON ``{"whatsapp":
   [{"name", "count"}], "instagram": [{"folder", "title", "others",
@@ -16,21 +18,24 @@ them through Pyodide without proxies:
   only — never logged), used by the wizard's same-person linking step.
 - ``build(data_dir, cfg_json, out_dir, progress=None)`` -> JSON
   ``{"stats": {...}, "warnings": [...], "media": ["media/stickers/x.webp"]}``
-  running the shared build (``wrapped.build_core``) minus GitHub; media files
-  are written under ``out_dir/media/...`` and listed by path relative to
-  ``out_dir``. ``progress(stage, fraction)`` is called between platform
-  stages and finally with ``("done", 1.0)``.
+  running the shared build (``wrapped.build_core``); GitHub is included
+  exactly when ``github/repositories_000001.json`` exists in the data dir
+  (the pure-Python git reader runs it under Pyodide, where there is no
+  ``git`` binary). Media files are written under ``out_dir/media/...`` and
+  listed by path relative to ``out_dir``. ``progress(stage, fraction)`` is
+  called between platform stages and finally with ``("done", 1.0)``.
 
 ``cfg_json`` is the ``BuildConfig`` JSON shape from ``web/src/engine/types.ts``
 (``candidates`` also tolerates the ``Pick<BuildConfig, "year"|"timezone">``
 subset its Engine caller passes, and ``people_candidates`` the
 ``"year"|"timezone"|"me"`` subset). Defaults mirror
 ``wrapped.config.load_config``; ``people`` is validated defensively and
-passed through to the shared build (malformed entries are ignored), and
-``me.github`` is always ``[]`` (no GitHub in the browser).
+passed through to the shared build (malformed entries are ignored), as is
+``me.github`` (the picked commit author emails).
 
 Importing this module needs no selectolax, imagehash or scipy, and never
-imports ``wrapped.github.build``.
+imports ``wrapped.github.build`` (the lazily-loaded github builder inside
+``build_core`` is the single place that module enters).
 """
 
 import json
@@ -50,7 +55,7 @@ from wrapped.whatsapp.build import candidates as _whatsapp_candidates
 from wrapped.whatsapp.build import display_name, load_chats
 from wrapped.whatsapp.chat_parser import clean_name
 
-_WEB_PLATFORMS = ("whatsapp", "instagram", "reddit", "google", "steam")
+_WEB_PLATFORMS = ("whatsapp", "instagram", "reddit", "google", "steam", "github")
 
 # Warnings for platforms the user never uploaded: the shared builders report
 # the missing CLI data/ roots, which browser users cannot act on. Omitted.
@@ -61,6 +66,9 @@ _ABSENT_PLATFORM_PREFIXES = (
     "data/google/export/Takeout not found",
     "data/google/photos is empty",
     "data/steam is empty",
+    # GitHub only builds when repositories_000001.json is present, so this
+    # warning can only fire for a metadata-less upload the user didn't make.
+    "data/github is empty",
     # The CLI counts stickers from a loose "WhatsApp Stickers" folder next to
     # the chat zips; the browser builder only ever receives chat ZIPs, so
     # this warning would fire on every browser build and is unactionable.
@@ -142,6 +150,26 @@ def _web_warnings(warnings: list[str]) -> list[dict]:
                 "code": "no_whatsapp_zips",
                 "params": {},
                 "text": "No WhatsApp chat ZIPs were found.",
+            }
+        if item is None and warning.startswith("me.github not set in config.yaml"):
+            item = {
+                "code": "github_no_email",
+                "params": {},
+                "text": "Pick your GitHub commit email in “Who are you?” — otherwise the most frequent commit email is used.",
+            }
+        if item is None:
+            m = re.match(r"^GitHub: no commits found in (\d+): github section null$", warning)
+            if m:
+                item = {
+                    "code": "github_no_commits",
+                    "params": {"year": int(m.group(1))},
+                    "text": f"No GitHub commits were found in {m.group(1)}.",
+                }
+        if item is None and warning.startswith("GitHub: no commits matched me.github emails"):
+            item = {
+                "code": "github_unmatched",
+                "params": {},
+                "text": "None of the GitHub emails you picked matched a commit author — check your picks in “Who are you?”.",
             }
         if item is None:
             m = _SECTION_NULL_RE.match(warning)
@@ -227,14 +255,14 @@ def _config_from_json(cfg_json) -> dict:
             "whatsapp": _name_list(me_raw.get("whatsapp")),
             "instagram": _name_list(me_raw.get("instagram")),
             "reddit": reddit,
-            "github": [],
+            "github": _name_list(me_raw.get("github")),
         },
         "people": _clean_people(parsed.get("people")),
     }
 
 
 def scan(data_dir: str) -> str:
-    """JSON of ScanResult["platforms"] for the 5 web platforms (counts/formats only)."""
+    """JSON of ScanResult["platforms"] for the 6 web platforms (counts/formats only)."""
     status = _platforms_status(Path(data_dir))
     platforms = {}
     for name in _WEB_PLATFORMS:
@@ -244,8 +272,31 @@ def scan(data_dir: str) -> str:
     return json.dumps(platforms, ensure_ascii=False)
 
 
+def _github_candidates(root: Path, year: int, tz: ZoneInfo) -> list[str]:
+    """Commit author emails in the target year, most frequent first (top 10).
+
+    Uses the pure-Python git reader directly: it must work under Pyodide
+    (no git binary) and must not pull in the CLI github builder. Emails are
+    returned to the local page only — never written to stats or warnings.
+    A repo that fails to read contributes no candidates instead of failing
+    the whole lookup for the other platforms."""
+    gh_dir = root / "github"
+    if not (gh_dir / "repositories_000001.json").is_file():
+        return []
+    from wrapped.github.puregit import log as _pure_log
+
+    counts: Counter = Counter()
+    for repo in sorted(gh_dir.glob("repositories/*/*.git")):
+        try:
+            commits = _pure_log(repo, year, tz)
+        except Exception:
+            continue
+        counts.update(c["email"] for c in commits)
+    return [email for email, _ in counts.most_common(10)]
+
+
 def candidates(data_dir: str, cfg_json: str) -> str:
-    """JSON {"whatsapp": [...], "instagram": [...], "reddit": [...]} candidate names."""
+    """JSON {"whatsapp": [...], "instagram": [...], "reddit": [...], "github": [...]} candidate names/emails."""
     cfg = _config_from_json(cfg_json)
     tz = ZoneInfo(cfg["timezone"])
     root = Path(data_dir)
@@ -253,6 +304,7 @@ def candidates(data_dir: str, cfg_json: str) -> str:
         "whatsapp": _whatsapp_candidates(root / "whatsapp"),
         "instagram": _instagram_candidates(root / "instagram", tz),
         "reddit": _reddit_candidates(root / "reddit", int(cfg["year"]), tz),
+        "github": _github_candidates(root, int(cfg["year"]), tz),
     }
     return json.dumps(result, ensure_ascii=False)
 
@@ -314,7 +366,7 @@ def people_candidates(data_dir: str, cfg_json: str) -> str:
 
 def build(data_dir: str, cfg_json: str, out_dir: str,
           progress: Callable[[str, float], None] | None = None) -> str:
-    """Run the shared build minus GitHub; JSON {"stats", "warnings", "media"}."""
+    """Run the shared build (GitHub only when its metadata file is present); JSON {"stats", "warnings", "media"}."""
     cfg = _config_from_json(cfg_json)
     warnings: list[str] = []
     data_path = Path(data_dir)
@@ -325,8 +377,9 @@ def build(data_dir: str, cfg_json: str, out_dir: str,
     # contain this run's files (the worker also rmtrees /out/media, but
     # web.build stays correct on its own).
     shutil.rmtree(out_path / "media", ignore_errors=True)
+    include_github = (data_path / "github" / "repositories_000001.json").is_file()
     stats, _report = build_core(
-        cfg, data_path, out_path, warnings, include_github=False, progress=progress
+        cfg, data_path, out_path, warnings, include_github=include_github, progress=progress
     )
     media: list[str] = []
     media_root = out_path / "media"

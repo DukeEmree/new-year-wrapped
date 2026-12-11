@@ -22,7 +22,7 @@ import {
 /**
  * Full browser-builder flow on the production build (vite preview, CSP on):
  * landing → create → upload lane-A fixtures → all platforms Ready →
- * year/language/who/privacy → build → play (all 5 platforms) → navigate →
+ * year/language/who/privacy → build → play (all 6 platforms) → navigate →
  * stats.json (schema-valid, anonymized) → PNG (1080x1920, sticker slide) →
  * Download-all ZIP → reload restores from IndexedDB → Delete my data.
  */
@@ -37,10 +37,12 @@ test.describe("browser builder (en)", () => {
     await page.getByRole("link", { name: "Create your own" }).click();
     await expect(page.getByRole("heading", { name: "Create your Wrapped" })).toBeVisible();
 
-    // Upload every fixture file (both WhatsApp chat ZIPs + IG/Reddit/Google + Steam txt).
-    await page.locator('input[type="file"]').setInputFiles([...fx.whatsappZips, fx.instagramZip, fx.redditZip, fx.googleZip, fx.steamTxt]);
+    // Upload every fixture file (both WhatsApp chat ZIPs + IG/Reddit/Google + Steam txt + GitHub tar.gz).
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles([...fx.whatsappZips, fx.instagramZip, fx.redditZip, fx.googleZip, fx.steamTxt, fx.githubTar]);
     await expect(page.getByText("Browser builder ready.")).toBeVisible({ timeout: 120_000 });
-    await expect(page.getByText("Ready", { exact: true })).toHaveCount(5, { timeout: 180_000 });
+    await expect(page.getByText("Ready", { exact: true })).toHaveCount(6, { timeout: 180_000 });
 
     await completeWizardToPlay(page, { linkSamePerson: true });
     await expect(page).toHaveURL(/#\/play/);
@@ -52,12 +54,13 @@ test.describe("browser builder (en)", () => {
     await expect(slideStatus).toHaveAttribute("aria-label", /^Slide 1 of \d+\./);
     const totalText = await slideStatus.getAttribute("aria-label");
     const total = Number(/Slide 1 of (\d+)\./.exec(totalText ?? "")?.[1] ?? 0);
-    // Fixture build yields 21 notification slides incl. wa-media + steam-purchases.
-    expect(total).toBe(21);
+    // Fixture build yields 22 notification slides incl. wa-media + steam-purchases
+    // + gh-code (the GitHub section adds one slide; steam keeps index 19).
+    expect(total).toBe(22);
 
-    // Move to the WhatsApp media (sticker) slide: index 7 of 21 in fixture order.
+    // Move to the WhatsApp media (sticker) slide: index 7 of 22 in fixture order.
     for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
-    await expect(slideStatus).toHaveAttribute("aria-label", "Slide 7 of 21. Tap right for next, left for back, hold to pause.");
+    await expect(slideStatus).toHaveAttribute("aria-label", "Slide 7 of 22. Tap right for next, left for back, hold to pause.");
     await page.waitForTimeout(500);
 
     // Download PNG of the current (sticker) slide.
@@ -71,7 +74,7 @@ test.describe("browser builder (en)", () => {
     expectPngDimensions(pngBuf);
     expect(pngBuf.length).toBeGreaterThan(10_000);
 
-    // Download stats.json: schema-valid, all 5 web platforms, no fixture contact names (anonymized).
+    // Download stats.json: schema-valid, all 6 web platforms, no fixture contact names (anonymized).
     const statsDownloadPromise = page.waitForEvent("download", { timeout: 60_000 });
     await page.getByRole("button", { name: "Download stats.json" }).click();
     const statsDownload = await statsDownloadPromise;
@@ -84,8 +87,26 @@ test.describe("browser builder (en)", () => {
       expect(stats[section], section).not.toBeNull();
     }
     expect(stats.youtube !== null || stats.google !== null).toBe(true);
-    expect(stats.github).toBeNull();
-    for (const name of ["Sam Sample", "Jamie Example", "Alex Example", "Taylor Sample", "Sample Team", "SampleCats", "SampleBooks", "alex_example"]) {
+    // GitHub section built from the streamed tar.gz with the picked email chip:
+    // 3 public + 1 private "me" commits; the private repo name and both
+    // candidate emails must never reach stats.json.
+    const github = stats.github as { commits: number; top_repo: { name: string | null; private: boolean } } | null;
+    expect(github).not.toBeNull();
+    expect(github?.commits).toBe(4);
+    expect(github?.top_repo).toEqual({ name: "sample-public", commits: 3, private: false });
+    for (const name of [
+      "Sam Sample",
+      "Jamie Example",
+      "Alex Example",
+      "Taylor Sample",
+      "Sample Team",
+      "SampleCats",
+      "SampleBooks",
+      "alex_example",
+      "sample-private",
+      "alex.example@example.com",
+      "sam.sample@example.com",
+    ]) {
       expect(statsText, `anonymized stats must not contain ${name}`).not.toContain(name);
     }
     // The linked same-person pair merges into one anonymized overall row:
@@ -107,9 +128,10 @@ test.describe("browser builder (en)", () => {
     const reader = new ZipReader(new BlobReader(new Blob([zipBuf], { type: "application/zip" })));
     const entries = (await reader.getEntries()).filter((e) => !e.directory).map((e) => e.filename);
     await reader.close();
-    expect(entries).toHaveLength(21);
+    expect(entries).toHaveLength(22);
     expect(entries).toContain("wrapped-notifications-07-wa-media.png");
     expect(entries).toContain("wrapped-notifications-19-steam-purchases.png");
+    expect(entries).toContain("wrapped-notifications-20-gh-code.png");
 
     // Reload: #/play restores the build from IndexedDB.
     await page.reload();
@@ -162,7 +184,15 @@ test.describe("browser builder (en)", () => {
     await expect(page.getByText("Browser builder ready.")).toBeVisible({ timeout: 120_000 });
     await expect(page.getByText("Ready", { exact: true })).toHaveCount(4, { timeout: 180_000 });
 
+    // A paste with no Steam purchase in it is refused with a visible hint
+    // and adds nothing.
+    await page.getByPlaceholder(/Paste Steam purchase history/).fill("shopping list\nmilk\neggs $3");
+    await page.getByRole("button", { name: "Use pasted text" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "doesn’t look like Steam purchase history" })).toBeVisible();
+    await expect(page.getByText("Ready", { exact: true })).toHaveCount(4);
+
     await page.getByPlaceholder(/Paste Steam purchase history/).fill(readTextFile(fx.steamTxt));
+    await expect(page.getByRole("alert").filter({ hasText: "doesn’t look like Steam purchase history" })).toHaveCount(0);
     await page.getByRole("button", { name: "Use pasted text" }).click();
     await expect(page.getByText("Ready", { exact: true })).toHaveCount(5, { timeout: 180_000 });
 
@@ -247,7 +277,7 @@ test.describe("browser builder (en)", () => {
     await expect(page.getByText("Browser builder ready.")).toBeVisible({ timeout: 120_000 });
     // Only WhatsApp is Ready; Steam from the previous session is gone.
     await expect(page.getByText("Ready", { exact: true })).toHaveCount(1, { timeout: 180_000 });
-    await expect(page.getByText("Not added", { exact: true })).toHaveCount(4, { timeout: 180_000 });
+    await expect(page.getByText("Not added", { exact: true })).toHaveCount(5, { timeout: 180_000 });
 
     await guards.assertClean();
   });
@@ -266,21 +296,21 @@ test.describe("browser builder (en)", () => {
     await expect(page.locator("li", { hasText: "steam-purchases.txt" })).toHaveCount(0);
     // The worker state was rebuilt from the remaining files only.
     await expect(page.getByText("Ready", { exact: true })).toHaveCount(1, { timeout: 180_000 });
-    await expect(page.getByText("Not added", { exact: true })).toHaveCount(4, { timeout: 180_000 });
+    await expect(page.getByText("Not added", { exact: true })).toHaveCount(5, { timeout: 180_000 });
 
     await guards.assertClean();
   });
 });
 
 test.describe("export guide (en)", () => {
-  test("landing CTA opens the guide with all 5 sections and the request-first callout", async ({ page }) => {
+  test("landing CTA opens the guide with all 6 sections and the request-first callout", async ({ page }) => {
     const guards = attachGuards(page);
     await page.goto("/");
     await page.getByRole("link", { name: /Don't have your data yet/ }).click();
     await expect(page).toHaveURL(/#\/guide$/);
     await expect(page.getByRole("heading", { name: "How to get your data" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Request these first — they take time" })).toBeVisible();
-    for (const name of ["WhatsApp", "Instagram", "Reddit", "Google / YouTube", "Steam"]) {
+    for (const name of ["WhatsApp", "Instagram", "Reddit", "Google / YouTube", "Steam", "GitHub"]) {
       await expect(page.getByRole("heading", { name, exact: true }), name).toBeVisible();
     }
     // Untouched deep link: unknown platform slug falls back to the guide top.

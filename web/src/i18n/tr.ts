@@ -21,12 +21,13 @@ export const tr: Dictionary = {
   createCta: "Kendi Wrapped'ını oluştur",
   viewMineCta: "Wrapped'ımı izle",
   platformsTitle: "Desteklenen platformlar",
-  platformsNote: "Her platform isteğe bağlı — eklemediklerin otomatik atlanır. GitHub, yerel CLI sürümünde kalmaya devam ediyor.",
+  platformsNote: "Her platform isteğe bağlı — eklemediklerin otomatik atlanır.",
   platformWhatsApp: "WhatsApp sohbetleri, çıkartmalar ve GIF'ler",
   platformInstagram: "Instagram mesajları, beğeniler ve etkinlik",
   platformReddit: "Reddit gönderileri, yorumlar ve oylar",
   platformGoogle: "Google / YouTube geçmişi ve aramaları",
   platformSteam: "Steam satın alımları",
+  platformGithub: "GitHub commit'leri, diller ve repolar",
   guideLink: "Veri nasıl dışa aktarılır?",
   repoLink: "Projeyi GitHub'da görüntüle",
   landingGuideCta: "Verilerin henüz yok mu? Nasıl alacağına bak",
@@ -37,7 +38,7 @@ export const tr: Dictionary = {
     "Her şey platformun kendisinde olur — Wrapped, dışa aktarımları yalnızca sonrasında okur ve bunu tamamen tarayıcında yapar. Hiçbir şeyi açmana gerek yok: dosyaları olduğu gibi sihirbaza bırak.",
   guideRequestFirstTitle: "Bunları önce iste — zaman alıyor",
   guideRequestFirstBody:
-    "Instagram, Google ve Reddit, indirmeyi senin için hazırlar ve sonra gönderir (birkaç dakikadan günlere — Reddit yaklaşık 30 günü bulabilir). Bu istekleri şimdi başlat; aşağıdaki WhatsApp ve Steam anında olur, onları istediğin zaman yaparsın.",
+    "Instagram, Google, Reddit ve GitHub, indirmeyi senin için hazırlar ve sonra gönderir (birkaç dakikadan günlere — Reddit yaklaşık 30 günü bulabilir, GitHub dışa aktarımı da uzun sürebilir). Bu istekleri şimdi başlat; aşağıdaki WhatsApp ve Steam anında olur, onları istediğin zaman yaparsın.",
   guideBackToWizard: "Sihirbaza geri dön",
   guideBackHome: "Ana sayfaya dön",
   guideHaveFilesCta: "Dosyalarım hazır — Wrapped'ımı oluştur",
@@ -169,6 +170,28 @@ export const tr: Dictionary = {
   guideSteamPitfall2: "Tek bir satın almayı değil, sayfanın tamamını kopyala — sihirbaz yapıştırdığın metnin tamamını okur.",
   guideSteamPitfall3: "Ekstra hesap sayfaları gerekmez — satın alma geçmişi metni tek başına yeterlidir ve ödeme ayrıntıları Wrapped'ında asla saklanmaz.",
 
+  guideGithubName: "GitHub",
+  guideGithubUnlocks:
+    "Commit sayıların, aktif günlerin ve serilerin, kodlama saatlerin ve dillerin ile en aktif olduğun repolar. Özel repo adları ve commit mesajları Wrapped'ında asla görünmez.",
+  guideGithubTime: "Uzun sürebilir — erken iste",
+  guideGithubTimeDetail:
+    "GitHub dışa aktarımı arka planda hazırlar ve hazır olduğunda bir indirme bağlantısını e-postayla gönderir. Büyük hesaplarda uzun sürebilir; bu yüzden ilk bunu iste, anında olanları bu arada yaparsın.",
+  guideGithubStep1Title: "Ayarlar → Hesap'ı aç",
+  guideGithubStep1Body: "github.com'da avatar menünü aç → Ayarlar → Hesap.",
+  guideGithubStep2Title: "Hesap verisi dışa aktarımını başlat",
+  guideGithubStep2Body: "“Hesap verilerini dışa aktar” bölümünde “Dışa aktarımı başlat”a tıkla. GitHub onaylar ve arşivini hazırlamaya başlar.",
+  guideGithubStep3Title: "E-postayı bekle, sonra indir",
+  guideGithubStep3Body:
+    "GitHub, dışa aktarım hazır olduğunda bir indirme bağlantısını e-postayla gönderir — özellikle büyük hesaplarda uzun sürebilir. .tar.gz arşivini o bağlantıdan indir; bağlantı sınırlı bir süre geçerli kalır.",
+  guideGithubStep4Title: ".tar.gz'i sihirbaza bırak",
+  guideGithubStep4Body:
+    "İndirdiğin arşivi olduğu gibi bırak (açmana gerek yok) sihirbazın Dosyalar adımına. Yüzlerce MB'den birkaç GB'a çıkabilir — sihirbaz onu yerelde akışla okur ve yalnızca gerekli repo üstbilgisini ve paketlenmiş commit'leri tutar.",
+  guideGithubDrop:
+    "GitHub'ın “Hesap verilerini dışa aktar” .tar.gz'ini olduğu gibi bırak — açmana gerek yok. Aynı klasörün .zip'e yeniden paketlenmiş hâli de çalışır. Aynı anda yalnızca bir GitHub dışa aktarımı kullanılır; ikinci bir tane eklemek ilkini değiştirir.",
+  guideGithubPitfall1: "GitHub'ın e-postasındaki indirme bağlantısının süresi dolar — arşivi gelir gelmez indir.",
+  guideGithubPitfall2: "Dışa aktarım büyük hesaplarda uzun sürebilir — son dakikaya bırakma, erken iste.",
+  guideGithubPitfall3: "“Kimsin?” adımında commit'lerinin yazıldığı e-postayı (e-postaları) seç — hiç seçmezsen en sık commit e-postası kullanılır.",
+
   deleteMyData: "Verilerimi sil",
   deleteTitle: "Verilerim silinsin mi?",
   deleteBody:
@@ -241,7 +264,7 @@ export const tr: Dictionary = {
   next: "Devam et",
 
   filesDropTitle: "Dışa aktarma dosyalarını buraya bırak",
-  filesDropBody: "ZIP veya TXT dosyaları, bir kerede birkaç tane. Hiçbir şey yüklenmez — dosyalar yerelde okunur.",
+  filesDropBody: "ZIP, TXT veya GitHub .tar.gz dosyaları, bir kerede birkaç tane. Hiçbir şey yüklenmez — dosyalar yerelde okunur.",
   filesBrowse: "Dosya seç",
   filesSelected: "Seçili dosyalar",
   filesNone: "Henüz dosya yok.",
@@ -255,6 +278,7 @@ export const tr: Dictionary = {
   steamPasteBody: "Steam → kullanıcı adın → Hesap ayrıntıları → Satın alma geçmişi. Sayfa metnini kopyalayıp buraya yapıştır.",
   steamPastePlaceholder: "Steam satın alma geçmişi metnini yapıştır…",
   steamPasteButton: "Yapıştırılan metni kullan",
+  steamPasteNotRecognized: "Bu metin Steam satın alma geçmişine benzemiyor — hiç satın alım bulunamadı. Satın alma geçmişi sayfasının tamamını kopyala (tarihler, oyun adları, Satın Alım/İade ve fiyatlar).",
   mobileNote: "Telefonda büyük dışa aktarımlar (100–550 MB) belleği aşabilir. Bilgisayar kullanman önerilir.",
   detectedTitle: "Algılanan platformlar",
   statusReady: "Hazır",
@@ -268,6 +292,9 @@ export const tr: Dictionary = {
   helpReddit: "reddit.com/settings/data-request adresinden verilerini iste, sonra GDPR ZIP'ini buraya bırak.",
   helpGoogle: "takeout.google.com'dan bir Takeout oluştur (YouTube geçmişi, Arama, Play Store; Fotoğraflar için yalnızca sidecar'lar). ZIP'i buraya bırak.",
   helpSteam: "Steam satın alma geçmişi metnini buraya yapıştır — ya da onu içeren bir .txt dosyasını bırak.",
+  helpGithub:
+    "GitHub'da: Ayarlar → Hesap → Hesap verilerini dışa aktar → Dışa aktarımı başlat, sonra .tar.gz'i e-postadaki bağlantıdan indir. Olduğu gibi buraya bırak.",
+  githubReplacedNote: "Aynı anda yalnızca bir GitHub dışa aktarımı kullanılır: {name}, {previous} dosyasının yerini aldı.",
   filesNeedOne: "Devam etmek için en az bir tanınabilir dışa aktarım ekle.",
   scanError: "Bu dosyalar okunamadı.",
 
@@ -288,6 +315,8 @@ export const tr: Dictionary = {
   whoWhatsApp: "WhatsApp adı",
   whoInstagram: "Instagram adı",
   whoReddit: "Reddit kullanıcı adı",
+  whoGithub: "GitHub e-postası",
+  whoGithubHint: "Commit'lerinin yazıldığı e-postayı seç. Hiçbirini seçmezsen en sık commit e-postası kullanılır.",
   whoCustomPlaceholder: "…ya da aynen göründüğü gibi yaz",
   whoAdd: "Ekle",
   whoSkip: "Geç — adlarım olmadan oluştur",
@@ -327,6 +356,9 @@ export const tr: Dictionary = {
   buildWarningUnmatchedInstagram: "Seçtiğin Instagram adı DM'lerinde hiçbir gönderene uymadı — “Kimsin?” adımındaki seçimine bak.",
   buildWarningVoiceNotes: "Sesli mesaj süreleri tarayıcı oluşturucusunda kullanılamıyor.",
   buildWarningNoWhatsappZips: "WhatsApp sohbet ZIP'i bulunamadı.",
+  buildWarningGithubNoEmail: "“Kimsin?” adımında GitHub commit e-postanı seç — seçmezsen en sık commit e-postası kullanılır.",
+  buildWarningGithubNoCommits: "{year} yılında GitHub commit'i bulunamadı.",
+  buildWarningGithubUnmatched: "Seçtiğin GitHub e-postalarının hiçbiri bir commit yazarına uymadı — “Kimsin?” adımındaki seçimlerine bak.",
   buildWarningSectionNull: "{message}.",
   watchMine: "Wrapped'ımı izle",
   buildAgain: "Yeniden oluştur",
@@ -339,6 +371,7 @@ export const tr: Dictionary = {
   stageReddit: "Reddit",
   stageGoogle: "Google ve YouTube",
   stageSteam: "Steam",
+  stageGithub: "GitHub",
   stageOverall: "Genel toplamlar",
   stageDone: "Bitti",
   progressLabel: "Oluşturma ilerlemesi",

@@ -4,8 +4,8 @@
 
 import type { Stats } from "../stats";
 
-/** Platforms the browser builder supports (GitHub stays CLI-only). */
-export type Platform = "whatsapp" | "instagram" | "reddit" | "google" | "steam";
+/** Platforms the browser builder supports. */
+export type Platform = "whatsapp" | "instagram" | "reddit" | "google" | "steam" | "github";
 
 export type PlatformStatus = "ready" | "partial" | "missing";
 
@@ -20,6 +20,17 @@ export type ScanResult = {
    * the worker always sends it (possibly empty).
    */
   rejected?: { name: string; reason: "encrypted-zip" }[];
+  /** Structured notes about the uploaded files (currently only a replaced GitHub archive). Optional for older producers. */
+  notes?: ScanNote[];
+};
+
+/** One structured scan note (rendered localized by the UI). */
+export type ScanNote = {
+  code: "github-replaced";
+  /** The archive now in use. */
+  name: string;
+  /** The archive it replaced. */
+  previous: string;
 };
 
 /** Candidate "me" identities detected in the exports. Real names: shown to the local user only, never logged or sent anywhere. */
@@ -27,6 +38,8 @@ export type Candidates = {
   whatsapp: string[];
   instagram: string[];
   reddit: string[];
+  /** GitHub commit author emails in the target year, most frequent first. Local page only — never in stats. */
+  github: string[];
 };
 
 /**
@@ -46,18 +59,18 @@ export type PeopleEntry = {
   instagram_threads?: string[];
 };
 
-/** Equivalent of config.yaml for the browser build (no `github`; saved builds without `people` stay valid). */
+/** Equivalent of config.yaml for the browser build (saved builds without `people`/`me.github` stay valid). */
 export type BuildConfig = {
   year: number;
   timezone: string; // IANA name
   language: "en" | "tr" | "auto";
   anonymize_contacts: boolean;
-  me: { whatsapp: string[]; instagram: string[]; reddit: string };
+  me: { whatsapp: string[]; instagram: string[]; reddit: string; github?: string[] };
   people?: PeopleEntry[];
 };
 
 export type Progress = {
-  stage: "runtime" | "files" | "whatsapp" | "instagram" | "reddit" | "google" | "steam" | "overall" | "done";
+  stage: "runtime" | "files" | "whatsapp" | "instagram" | "reddit" | "google" | "steam" | "github" | "overall" | "done";
   /** 0..1 overall progress. */
   fraction: number;
 };

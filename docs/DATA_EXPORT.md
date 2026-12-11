@@ -43,7 +43,7 @@ On the [browser site](https://dukeemree.github.io/new-year-wrapped/) you can dro
 - **Reddit:** drop the GDPR data-request ZIP as-is.
 - **Google:** drop the Takeout ZIP(s) as-is (YouTube history, Search, Play Store; for Photos only the `.json` sidecars are read — the photo/video files themselves are never needed).
 - **Steam:** paste your purchase-history page text into the wizard’s textarea, or drop a `.txt` file containing it.
-- **GitHub:** not supported in the browser — use the local CLI (`data/github/…`) instead.
+- **GitHub:** drop the “Export account data” `.tar.gz` as-is — the wizard streams it locally (no need to unzip; it can be several GB). A `.zip` repack of the same folder also works. Only one GitHub export is used at a time.
 
 ---
 
@@ -164,8 +164,8 @@ Supports **English and Turkish** purchase history text and auto-detects **USD, E
 
 ### How to export
 1. Open **GitHub Settings** -> **Account** -> **Export account data** -> **Start export**.
-2. Download the `.tar.gz` archive when GitHub emails you and extract it into `data/github/` so that `data/github/repositories_000001.json` and `data/github/repositories/` exist.
-3. Optionally list your commit emails under `me.github` in `config.yaml` (if omitted, the pipeline picks the most frequent author email in the target year).
+2. When GitHub emails you the download link (it can take a while), download the `.tar.gz` archive: drop it as-is into the [browser wizard](https://dukeemree.github.io/new-year-wrapped/), or extract it into `data/github/` for the local CLI so that `data/github/repositories_000001.json` and `data/github/repositories/` exist.
+3. Optionally list your commit emails under `me.github` in `config.yaml` — or pick them in the wizard's “Who are you?” step (if omitted, the pipeline picks the most frequent author email in the target year).
 
 ### Privacy boundary
 - **Read:** commit timestamps, author emails (locally, to filter your commits), and changed file extensions (for language counts).

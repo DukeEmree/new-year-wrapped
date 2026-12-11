@@ -109,7 +109,7 @@ export function WhoStep({
   const c = state.candidates;
 
   const hasSelection =
-    state.meWhatsapp.length > 0 || state.meInstagram.length > 0 || state.meReddit !== "";
+    state.meWhatsapp.length > 0 || state.meInstagram.length > 0 || state.meReddit !== "" || state.meGithub.length > 0;
 
   let body: ReactNode;
   if (loading && !c) {
@@ -155,6 +155,19 @@ export function WhoStep({
             onToggle={(n) => dispatch({ type: "SET_REDDIT_ME", name: state.meReddit === n ? "" : n })}
             onAddCustom={(n) => dispatch({ type: "SET_REDDIT_ME", name: n })}
           />
+        )}
+        {present("github") && (
+          <>
+            <MePicker
+              label={t.whoGithub}
+              candidates={c?.github ?? []}
+              selected={state.meGithub}
+              single={false}
+              onToggle={(n) => dispatch({ type: "TOGGLE_GITHUB_ME", name: n })}
+              onAddCustom={(n) => dispatch({ type: "TOGGLE_GITHUB_ME", name: n })}
+            />
+            <p className="text-sm text-paper-dim">{t.whoGithubHint}</p>
+          </>
         )}
       </div>
     );

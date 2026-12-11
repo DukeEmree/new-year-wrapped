@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { gzipSync } from "node:zlib";
 import { BlobWriter, TextReader, ZipWriter } from "@zip.js/zip.js";
 
 import {
@@ -36,7 +37,37 @@ function kinds(ops: LayoutOp[]) {
 }
 
 function dests(ops: LayoutOp[]) {
-  return ops.map((o) => (o.kind === "mount" ? o.destName : o.destPath));
+  return ops.map((o) => (o.kind === "mount" ? o.destName : o.kind === "githubArchive" ? o.source.name : o.destPath));
+}
+
+/** Minimal ustar archive (one or more text entries) for GitHub-tar planning tests. */
+function makeTarGz(entries: Record<string, string>): Uint8Array {
+  const enc = new TextEncoder();
+  const parts: Uint8Array[] = [];
+  for (const [name, text] of Object.entries(entries)) {
+    const data = enc.encode(text);
+    const header = new Uint8Array(512);
+    header.set(enc.encode(name).subarray(0, 100), 0);
+    header.set(enc.encode(data.byteLength.toString(8).padStart(11, "0")), 124);
+    header[156] = "0".charCodeAt(0);
+    header.set(enc.encode("ustar"), 257);
+    header.fill(0x20, 148, 156);
+    let sum = 0;
+    for (const byte of header) sum += byte;
+    header.set(enc.encode(sum.toString(8).padStart(6, "0")), 148);
+    parts.push(header, data);
+    const pad = (512 - (data.byteLength % 512)) % 512;
+    if (pad) parts.push(new Uint8Array(pad));
+  }
+  parts.push(new Uint8Array(1024));
+  const total = parts.reduce((n, p) => n + p.byteLength, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.byteLength;
+  }
+  return gzipSync(out);
 }
 
 describe("pure helpers", () => {
@@ -47,6 +78,8 @@ describe("pure helpers", () => {
     expect(classifyZipEntries(["WhatsApp Chat with Alex.txt", "IMG-20260101-WA0001.jpg"])).toBe("whatsapp");
     expect(classifyZipEntries(["_chat.txt"])).toBe("whatsapp");
     expect(classifyZipEntries(["random.bin", "notes.md"])).toBeNull();
+    expect(classifyZipEntries(["repositories_000001.json", "repositories/me/rich.git/HEAD"])).toBe("github");
+    expect(classifyZipEntries(["wrapper/repositories_000001.json"])).toBe("github");
   });
 
   test("WhatsApp chat containing a shared comments.csv is not misclassified as Reddit", () => {
@@ -87,6 +120,18 @@ describe("pure helpers", () => {
     expect(sniffTxtKind(WA_CHAT_EN, "anything.txt")).toBe("whatsapp");
     expect(sniffTxtKind(STEAM_TXT, "purchases.txt")).toBe("steam");
     expect(sniffTxtKind(STEAM_TXT, "notes.txt")).toBe("steam");
+    // Neither a chat nor a real Steam transaction: no longer taken for Steam.
+    expect(sniffTxtKind("shopping list\nmilk\neggs\n", "notes.txt")).toBeNull();
+    expect(sniffTxtKind("12 Jan 2026\nGame\n", "steam.txt")).toBeNull();
+  });
+
+  test("planFiles puts a random .txt in unrecognized, not Steam", async () => {
+    const notes = new File(["shopping list\nmilk\n"], "notes.txt", { type: "text/plain" });
+    const steam = new File([STEAM_TXT], "purchases.txt", { type: "text/plain" });
+    const plan = await planFiles([notes, steam]);
+    expect(plan.unrecognized).toEqual(["notes.txt"]);
+    expect(plan.platforms.steam).toBe(true);
+    expect(plan.ops.filter((o) => o.platform === "steam")).toHaveLength(1);
   });
 });
 
@@ -264,6 +309,58 @@ describe("planFiles", () => {
     const plan = await planFiles([file]);
     expect(plan.platforms.whatsapp).toBe(true);
     expect(kinds(plan.ops)).toEqual(["mount"]);
+  });
+
+  test("GitHub .tar.gz by name plans a githubArchive tar op", async () => {
+    const file = new File([makeTarGz({ "repositories_000001.json": "[]" })], "github-export.tar.gz");
+    const plan = await planFiles([file]);
+    expect(plan.platforms.github).toBe(true);
+    expect(plan.githubDropped).toEqual([]);
+    expect(plan.unrecognized).toEqual([]);
+    expect(kinds(plan.ops)).toEqual(["githubArchive"]);
+    const op = plan.ops[0];
+    if (op.kind === "githubArchive") expect(op.format).toBe("tar");
+  });
+
+  test("a second GitHub archive in one batch replaces the first (dropped reported)", async () => {
+    const first = new File([makeTarGz({ "repositories_000001.json": "[]" })], "first.tar.gz");
+    const second = new File([makeTarGz({ "repositories_000001.json": "[]" })], "second.tgz");
+    const plan = await planFiles([first, second]);
+    expect(plan.platforms.github).toBe(true);
+    expect(plan.githubDropped).toEqual(["first.tar.gz"]);
+    expect(plan.ops).toHaveLength(1);
+    const op = plan.ops[0];
+    expect(op.kind).toBe("githubArchive");
+    if (op.kind === "githubArchive") expect(op.source.name).toBe("second.tgz");
+  });
+
+  test("GitHub zip repack plans a githubArchive zip op", async () => {
+    const file = await makeZip(
+      {
+        "repositories_000001.json": "[]",
+        "repositories/me/rich.git/HEAD": "ref: refs/heads/main\n",
+        "repositories/me/rich.git/objects/pack/pack-abc.pack": "pack-bytes",
+        "notes.txt": "junk",
+      },
+      { name: "github-repack.zip" },
+    );
+    const plan = await planFiles([file]);
+    expect(plan.platforms.github).toBe(true);
+    expect(plan.ops).toHaveLength(1);
+    const op = plan.ops[0];
+    expect(op.kind).toBe("githubArchive");
+    if (op.kind === "githubArchive") expect(op.format).toBe("zip");
+  });
+
+  test("misnamed GitHub tar.gz is content-sniffed; unrelated binary stays unrecognized", async () => {
+    if (typeof DecompressionStream === "undefined") return;
+    const tar = new File([makeTarGz({ "repositories_000001.json": "[]" })], "download.bin");
+    const pdf = new File(["%PDF-1.7 nope"], "doc.pdf");
+    const plan = await planFiles([tar, pdf]);
+    expect(plan.platforms.github).toBe(true);
+    expect(plan.unrecognized).toEqual(["doc.pdf"]);
+    expect(plan.ops).toHaveLength(1);
+    expect(plan.ops[0].kind).toBe("githubArchive");
   });
 
   test("planned destNames uniquify two same-named chat zips in one batch", async () => {

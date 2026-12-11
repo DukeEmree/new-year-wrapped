@@ -17,6 +17,7 @@ const PLATFORM_ROWS = [
   { color: "#ff5700", labelKey: "platformReddit" },
   { color: "#ff3b30", labelKey: "platformGoogle" },
   { color: "#5ab4f0", labelKey: "platformSteam" },
+  { color: "#a78bfa", labelKey: "platformGithub" },
 ] as const;
 
 export function Landing() {

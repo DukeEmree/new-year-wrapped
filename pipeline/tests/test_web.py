@@ -5,8 +5,17 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 import build_stats
-from tests.fixtures_raw import extract_to_cli_data, generate_fixtures
+from tests.fixtures_raw import (
+    GITHUB_ME_COMMITS,
+    GITHUB_ME_EMAIL,
+    GITHUB_OTHER_EMAIL,
+    GITHUB_PRIVATE_REPO,
+    extract_to_cli_data,
+    generate_fixtures,
+)
 from wrapped import web
 
 CFG = {
@@ -34,7 +43,9 @@ def test_fixtures_cli_build_all_platforms_non_null(tmp_path):
     stats, _report = build_stats.build(dict(CFG, people=[]), data, tmp_path / "web", warnings)
     for section in ("whatsapp", "instagram", "reddit", "youtube", "google", "steam"):
         assert stats[section] is not None, section
-    assert stats["github"] is None
+    assert stats["github"] is not None
+    assert stats["github"]["commits"] == GITHUB_ME_COMMITS
+    assert GITHUB_PRIVATE_REPO not in json.dumps(stats)
     assert stats["whatsapp"]["totals"]["messages"]["total"] > 0
     assert stats["instagram"]["dms"]["totals"]["messages"]["total"] > 0
     assert stats["reddit"]["comments"]["total"] > 0
@@ -45,7 +56,8 @@ def test_fixtures_cli_build_all_platforms_non_null(tmp_path):
 def test_web_scan_candidates_build(tmp_path):
     data = _fixture_data(tmp_path)
     scan = json.loads(web.scan(str(data)))
-    assert set(scan) == {"whatsapp", "instagram", "reddit", "google", "steam"}
+    assert set(scan) == {"whatsapp", "instagram", "reddit", "google", "steam", "github"}
+    assert scan["github"] == {"status": "ready", "detail": {"format": "git", "bare_repos": 2}}
     assert scan["whatsapp"] == {
         "status": "ready",
         "detail": {"format": "zip", "chat_zips": 2, "media_folders": 0},
@@ -63,6 +75,8 @@ def test_web_scan_candidates_build(tmp_path):
     assert cand["instagram"][0] == "Alex Example"
     assert "Sam Sample" in cand["instagram"]
     assert cand["reddit"] == ["alex_example"]
+    # GitHub candidates: author emails in the year, most frequent first.
+    assert cand["github"] == [GITHUB_ME_EMAIL, GITHUB_OTHER_EMAIL]
 
     calls: list[tuple] = []
     out = tmp_path / "out"
@@ -71,13 +85,16 @@ def test_web_scan_candidates_build(tmp_path):
     )
     assert calls[-1] == ("done", 1.0)
     assert [stage for stage, _ in calls] == [
-        "whatsapp", "instagram", "reddit", "google", "steam", "overall", "done",
+        "whatsapp", "instagram", "reddit", "google", "steam", "github", "overall", "done",
     ]
     assert all(0.0 <= frac <= 1.0 for _, frac in calls)
     assert [frac for _, frac in calls] == sorted(frac for _, frac in calls)
 
     stats = result["stats"]
-    assert stats["github"] is None
+    # CFG picks no GitHub email: the fallback (most frequent author) applies.
+    assert stats["github"] is not None
+    assert stats["github"]["commits"] == GITHUB_ME_COMMITS
+    assert stats["github"]["top_repo"] == {"name": "sample-public", "commits": 3, "private": False}
     assert stats["year"] == 2026
     for section in ("whatsapp", "instagram", "reddit", "youtube", "google", "steam"):
         assert stats[section] is not None, section
@@ -108,7 +125,8 @@ def test_web_import_and_build_with_blocked_heavy_imports(tmp_path, monkeypatch):
         importlib.reload(web_mod)
     stats = result["stats"]
     assert set(stats) >= {"whatsapp", "instagram", "reddit", "youtube", "google", "steam", "github"}
-    assert stats["github"] is None
+    assert stats["github"] is not None
+    assert stats["github"]["commits"] == GITHUB_ME_COMMITS
     for section in ("whatsapp", "instagram", "reddit", "youtube", "google", "steam"):
         assert stats[section] is not None, section
     assert result["media"]
@@ -138,6 +156,10 @@ def test_web_warnings_mapping_rewrites_cli_hints_and_omits_absent_platforms():
         "data/google/export/Takeout not found: youtube and google sections null",
         "data/google/photos is empty: google.photos null",
         "data/steam is empty: steam section null",
+        "data/github is empty: github section null",
+        "me.github not set in config.yaml: using the most frequent commit author email",
+        "GitHub: no commits found in 2026: github section null",
+        "GitHub: no commits matched me.github emails: github section null",
         "Add your display name to me.whatsapp in config.yaml; 2 candidate(s) (pass --show-candidates to view)",
         "Add your display name to me.instagram in config.yaml; 3 candidate(s) (pass --show-candidates to view)",
         "Add your username to me.reddit in config.yaml; most frequent: pass --show-candidates to view",
@@ -194,6 +216,22 @@ def test_web_warnings_mapping_rewrites_cli_hints_and_omits_absent_platforms():
         "params": {},
         "text": "No WhatsApp chat ZIPs were found.",
     } in mapped
+    assert {
+        "code": "github_no_email",
+        "params": {},
+        "text": "Pick your GitHub commit email in “Who are you?” — otherwise the most frequent commit email is used.",
+    } in mapped
+    assert {
+        "code": "github_no_commits",
+        "params": {"year": 2026},
+        "text": "No GitHub commits were found in 2026.",
+    } in mapped
+    assert {
+        "code": "github_unmatched",
+        "params": {},
+        "text": "None of the GitHub emails you picked matched a commit author — check your picks in “Who are you?”.",
+    } in mapped
+    assert not any(t.startswith("data/github") for t in texts)
     # Section-null keeps only the prefix, as a structured param.
     assert {
         "code": "section_null",
@@ -203,7 +241,7 @@ def test_web_warnings_mapping_rewrites_cli_hints_and_omits_absent_platforms():
     # "<name>.<field> null" (no "section" word) never matched the section-null
     # rewrite, so it passes through unchanged as an unknown warning.
     assert {"text": "Google Photos: no items found in 2026: google.photos null"} in mapped
-    assert not any("config.yaml" in t or "--show-candidates" in t or "me.whatsapp" in t or "me.instagram" in t or "me.reddit" in t for t in texts)
+    assert not any("config.yaml" in t or "--show-candidates" in t or "me.whatsapp" in t or "me.instagram" in t or "me.reddit" in t or "me.github" in t for t in texts)
     assert not any("ffmpeg/ffprobe not found" in t for t in texts)
     assert not any(t.startswith("Sticker folder not found") for t in texts)
     # Unknown warnings pass through with text only (no code/params).
@@ -294,4 +332,58 @@ def test_web_config_defaults(tmp_path):
     assert result["stats"]["whatsapp"] is None
     assert result["media"] == []
     cand = json.loads(web.candidates(str(data), "{}"))
-    assert cand == {"whatsapp": [], "instagram": [], "reddit": []}
+    assert cand == {"whatsapp": [], "instagram": [], "reddit": [], "github": []}
+
+
+def _github_fixture_data(tmp_path: Path) -> Path:
+    data = _fixture_data(tmp_path)
+    if not (data / "github" / "repositories_000001.json").is_file():
+        pytest.skip("git binary required to build the GitHub fixture")
+    return data
+
+
+def test_web_github_picked_email_builds_and_hides_private_repo(tmp_path):
+    data = _github_fixture_data(tmp_path)
+    cfg = dict(CFG, me={**CFG["me"], "github": [GITHUB_ME_EMAIL]})
+    raw = web.build(str(data), json.dumps(cfg), str(tmp_path / "out-gh"))
+    result = json.loads(raw)
+    gh = result["stats"]["github"]
+    assert gh is not None
+    assert gh["commits"] == GITHUB_ME_COMMITS
+    assert gh["repos_created"] == 2 and gh["repos_created_private"] == 1
+    assert gh["top_repo"] == {"name": "sample-public", "commits": 3, "private": False}
+    # Privacy: no emails and no private repo name anywhere in the web result
+    # (stats or warnings).
+    for secret in (GITHUB_PRIVATE_REPO, GITHUB_ME_EMAIL, GITHUB_OTHER_EMAIL):
+        assert secret not in raw
+    assert not any(w.get("code", "").startswith("github") for w in result["warnings"])
+
+
+def test_web_github_unmatched_email_is_structured_warning(tmp_path):
+    data = _github_fixture_data(tmp_path)
+    cfg = dict(CFG, me={**CFG["me"], "github": ["nobody@example.com"]})
+    result = json.loads(web.build(str(data), json.dumps(cfg), str(tmp_path / "out-ghbad")))
+    assert result["stats"]["github"] is None
+    assert any(
+        w.get("code") == "github_unmatched" and "nobody@example.com" not in w["text"]
+        for w in result["warnings"]
+    )
+
+
+def test_web_github_no_commits_in_year_warns(tmp_path):
+    data = _github_fixture_data(tmp_path)
+    cfg = dict(CFG, year=1999, me={**CFG["me"], "github": [GITHUB_ME_EMAIL]})
+    result = json.loads(web.build(str(data), json.dumps(cfg), str(tmp_path / "out-gh1999")))
+    assert result["stats"]["github"] is None
+    assert {
+        "code": "github_no_commits",
+        "params": {"year": 1999},
+        "text": "No GitHub commits were found in 1999.",
+    } in result["warnings"]
+
+
+def test_web_candidates_empty_without_github_metadata(tmp_path):
+    data = tmp_path / "data"
+    (data / "github" / "repositories").mkdir(parents=True)
+    cand = json.loads(web.candidates(str(data), json.dumps({"year": 2026, "timezone": "UTC"})))
+    assert cand["github"] == []

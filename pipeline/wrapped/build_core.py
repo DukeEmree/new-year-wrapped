@@ -5,7 +5,8 @@ This lives inside the ``wrapped`` package (rather than in the top-level
 automatically, contains the single shared implementation. ``build_stats.build``
 is a thin delegating wrapper preserving its original signature/defaults.
 
-GitHub is CLI-only: it is imported lazily and only when ``include_github``.
+GitHub is imported lazily and only when ``include_github`` (the web entry
+sets it exactly when a GitHub export is present in the data dir).
 """
 
 from collections.abc import Callable

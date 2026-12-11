@@ -19,12 +19,13 @@ export const en = {
   createCta: "Create your own",
   viewMineCta: "Watch my Wrapped",
   platformsTitle: "Works with",
-  platformsNote: "Every platform is optional — missing ones are skipped automatically. GitHub stays in the local CLI version.",
+  platformsNote: "Every platform is optional — missing ones are skipped automatically.",
   platformWhatsApp: "WhatsApp chats, stickers & GIFs",
   platformInstagram: "Instagram DMs, likes & activity",
   platformReddit: "Reddit posts, comments & votes",
   platformGoogle: "Google / YouTube history & search",
   platformSteam: "Steam purchases",
+  platformGithub: "GitHub commits, languages & repos",
   guideLink: "How to export your data",
   repoLink: "View the project on GitHub",
   landingGuideCta: "Don't have your data yet? See how to get it",
@@ -35,7 +36,7 @@ export const en = {
     "Everything happens on the platforms themselves — Wrapped only reads the exports afterwards, right here in your browser. You don't need to unzip anything: drop the files as-is into the wizard.",
   guideRequestFirstTitle: "Request these first — they take time",
   guideRequestFirstBody:
-    "Instagram, Google and Reddit prepare your download for you and send it later (minutes to days — Reddit can take up to about 30 days). Start those requests now; WhatsApp and Steam below are instant, so do them whenever.",
+    "Instagram, Google, Reddit and GitHub prepare your download for you and send it later (minutes to days — Reddit can take up to about 30 days, and a GitHub export can take a while). Start those requests now; WhatsApp and Steam below are instant, so do them whenever.",
   guideBackToWizard: "Back to the wizard",
   guideBackHome: "Back to home",
   guideHaveFilesCta: "I have my files — create my Wrapped",
@@ -166,6 +167,28 @@ export const en = {
   guideSteamPitfall2: "Copy the entire page, not just one purchase — the wizard reads the full text you paste.",
   guideSteamPitfall3: "Extra account pages aren't needed — the purchase-history text alone is enough, and payment details are never stored in your Wrapped.",
 
+  guideGithubName: "GitHub",
+  guideGithubUnlocks:
+    "Your commit counts, active days and streaks, coding hours and languages, and the repos you were most active in. Private repo names and commit messages never appear in your Wrapped.",
+  guideGithubTime: "Can take a while — request it early",
+  guideGithubTimeDetail:
+    "GitHub prepares the export in the background and emails you a download link when it's ready. Large accounts can take a long time, so start it first and do the instant exports meanwhile.",
+  guideGithubStep1Title: "Open Settings → Account",
+  guideGithubStep1Body: "On github.com, open your avatar menu → Settings → Account.",
+  guideGithubStep2Title: "Start the account data export",
+  guideGithubStep2Body: "Under “Export account data”, click “Start export”. GitHub confirms and begins preparing your archive.",
+  guideGithubStep3Title: "Wait for the email, then download",
+  guideGithubStep3Body:
+    "GitHub emails you a download link when the export is ready — it can take a while, especially for large accounts. Download the .tar.gz archive from that link; the link only stays valid for a limited time.",
+  guideGithubStep4Title: "Drop the .tar.gz into the wizard",
+  guideGithubStep4Body:
+    "Drop the downloaded archive as-is (don't unzip it) into the wizard's Files step. It can be hundreds of MB to several GB — the wizard streams it locally and only keeps the repo metadata and packed commits it needs.",
+  guideGithubDrop:
+    "Drop GitHub's “Export account data” .tar.gz as-is — no need to unzip it. A .zip repack of the same folder also works. Only one GitHub export is used at a time; adding a second replaces the first.",
+  guideGithubPitfall1: "The download link in GitHub's email expires — download the archive soon after it arrives.",
+  guideGithubPitfall2: "The export can take a long time for big accounts — request it early, not at the last minute.",
+  guideGithubPitfall3: "In “Who are you?” pick the email(s) your commits were authored with — if none are picked, the most frequent commit email is used.",
+
   deleteMyData: "Delete my data",
   deleteTitle: "Delete my data?",
   deleteBody:
@@ -238,7 +261,7 @@ export const en = {
   next: "Continue",
 
   filesDropTitle: "Drop your export files here",
-  filesDropBody: "ZIP or TXT files, several at once. Nothing is uploaded — files are read locally.",
+  filesDropBody: "ZIP, TXT or GitHub .tar.gz files, several at once. Nothing is uploaded — files are read locally.",
   filesBrowse: "Browse files",
   filesSelected: "Selected files",
   filesNone: "No files yet.",
@@ -252,6 +275,7 @@ export const en = {
   steamPasteBody: "Steam → your username → Account details → Purchase history. Copy the page text and paste it here.",
   steamPastePlaceholder: "Paste Steam purchase history text…",
   steamPasteButton: "Use pasted text",
+  steamPasteNotRecognized: "This doesn’t look like Steam purchase history — no purchase was found. Copy the whole Purchase history page (dates, game names, Purchase/Refund and prices).",
   mobileNote: "On a phone, large exports (100–550 MB) may run out of memory. A computer is recommended.",
   detectedTitle: "Detected platforms",
   statusReady: "Ready",
@@ -265,6 +289,9 @@ export const en = {
   helpReddit: "Request your data at reddit.com/settings/data-request, then drop the GDPR ZIP here.",
   helpGoogle: "Create a Takeout at takeout.google.com (YouTube history, Search, Play Store; Photos sidecars only). Drop the ZIP here.",
   helpSteam: "Paste your Steam purchase history text here — or drop a .txt file containing it.",
+  helpGithub:
+    "In GitHub: Settings → Account → Export account data → Start export, then download the .tar.gz from the email link. Drop it here as-is.",
+  githubReplacedNote: "Only one GitHub export is used at a time: {name} replaced {previous}.",
   filesNeedOne: "Add at least one recognizable export to continue.",
   scanError: "Could not read those files.",
 
@@ -285,6 +312,8 @@ export const en = {
   whoWhatsApp: "WhatsApp name",
   whoInstagram: "Instagram name",
   whoReddit: "Reddit username",
+  whoGithub: "GitHub email",
+  whoGithubHint: "Pick the email your commits were authored with. If you pick none, the most frequent commit email is used.",
   whoCustomPlaceholder: "…or type it exactly as it appears",
   whoAdd: "Add",
   whoSkip: "Skip — build without my names",
@@ -324,6 +353,9 @@ export const en = {
   buildWarningUnmatchedInstagram: "Your Instagram name didn’t match any sender in your DMs — check your pick in “Who are you?”.",
   buildWarningVoiceNotes: "Voice note durations are not available in the browser builder.",
   buildWarningNoWhatsappZips: "No WhatsApp chat ZIPs were found.",
+  buildWarningGithubNoEmail: "Pick your GitHub commit email in “Who are you?” — otherwise the most frequent commit email is used.",
+  buildWarningGithubNoCommits: "No GitHub commits were found in {year}.",
+  buildWarningGithubUnmatched: "None of the GitHub emails you picked matched a commit author — check your picks in “Who are you?”.",
   buildWarningSectionNull: "{message}.",
   watchMine: "Watch my Wrapped",
   buildAgain: "Build again",
@@ -336,6 +368,7 @@ export const en = {
   stageReddit: "Reddit",
   stageGoogle: "Google & YouTube",
   stageSteam: "Steam",
+  stageGithub: "GitHub",
   stageOverall: "Overall totals",
   stageDone: "Done",
   progressLabel: "Build progress",

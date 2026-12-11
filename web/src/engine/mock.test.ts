@@ -8,7 +8,7 @@ const CFG: BuildConfig = {
   timezone: "Europe/Istanbul",
   language: "en",
   anonymize_contacts: true,
-  me: { whatsapp: ["Alex Sample"], instagram: [], reddit: "" },
+  me: { whatsapp: ["Alex Sample"], instagram: [], reddit: "", github: [] },
 };
 
 function fastEngine() {
@@ -43,6 +43,7 @@ describe("mock engine", () => {
     expect(scan.platforms.google.status).toBe("ready");
     expect(scan.platforms.steam.status).toBe("ready");
     expect(scan.platforms.reddit.status).toBe("missing");
+    expect(scan.platforms.github.status).toBe("missing");
     expect(scan.unrecognized).toEqual(["mystery.bin"]);
 
     // Cumulative: a second batch keeps the first.
@@ -58,6 +59,18 @@ describe("mock engine", () => {
     expect(c.whatsapp.length).toBeGreaterThan(0);
     expect(c.instagram).toEqual([]);
     expect(c.reddit).toEqual([]);
+    expect(c.github).toEqual([]);
+  });
+
+  test("GitHub tar.gz is detected; candidates carry emails only then; build walks the github stage", async () => {
+    const engine = fastEngine();
+    const scan = await engine.addFiles([new File(["x"], "github-export.tar.gz")]);
+    expect(scan.platforms.github.status).toBe("ready");
+    const c = await engine.candidates({ year: 2025, timezone: "Europe/Istanbul" });
+    expect(c.github).toEqual(["alex.sample@example.com", "sam.sample@example.com"]);
+    const stages: string[] = [];
+    await engine.build(CFG, (p) => stages.push(p.stage));
+    expect(stages).toContain("github");
   });
 
   test("peopleCandidates returns fake direct chats filtered by detected platforms", async () => {
@@ -66,7 +79,7 @@ describe("mock engine", () => {
     const onlyWa = await engine.peopleCandidates({
       year: 2025,
       timezone: "Europe/Istanbul",
-      me: { whatsapp: ["Alex Sample"], instagram: [], reddit: "" },
+      me: { whatsapp: ["Alex Sample"], instagram: [], reddit: "", github: [] },
     });
     expect(onlyWa.whatsapp).toEqual([{ name: "Sam Sample", count: 7 }]);
     expect(onlyWa.instagram).toEqual([]);
