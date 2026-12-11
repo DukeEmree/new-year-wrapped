@@ -289,7 +289,7 @@ export function VideoExportDialog({
       setProgress(0);
       setElapsedMs(0);
       setStartedAt(Date.now());
-      const blob = await renderFilmVideo({
+      const { blob, pick } = await renderFilmVideo({
         stats,
         world,
         profile,
@@ -301,7 +301,9 @@ export function VideoExportDialog({
         signal: controller.signal,
         onProgress: (p) => setProgress(Math.min(1, Math.max(0, p))),
       });
-      const filename = filmFilename(world, profile, draft, effectiveSupport.pick.extension);
+      // Name the file after the container actually rendered (renderFilmVideo
+      // may have re-derived the pick for audio), not the probed one.
+      const filename = filmFilename(world, profile, draft, pick.extension);
       setResult({ blob, filename });
       saveBlob(blob, filename);
       setPhase("done");

@@ -234,7 +234,7 @@ export async function renderFilmVideo(opts: {
   onProgress?: (progress: number) => void;
   renderer?: RenderFilmFn;
   canRender?: CanRenderFn;
-}): Promise<Blob> {
+}): Promise<{ blob: Blob; pick: OutputPick }> {
   const plan = computeFilmPlan(opts.stats, opts.world, opts.profile, opts.bpm);
   const renderer = opts.renderer ?? defaultRenderer;
   // A pick probed for a silent film has no audio codec; rendering it with
@@ -275,7 +275,9 @@ export async function renderFilmVideo(opts: {
     signal: opts.signal,
     onProgress: (p) => opts.onProgress?.(p.progress),
   });
-  return result.getBlob();
+  // Return the effective pick: the audio re-derive above may have switched
+  // container, and the caller must name the file after what was rendered.
+  return { blob: await result.getBlob(), pick };
 }
 
 /** Default tempo used when the film has no music (matches the CLI constant). */

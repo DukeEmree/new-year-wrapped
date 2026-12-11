@@ -79,7 +79,11 @@ export async function renderSlidePng(opts: {
     inputProps: { stats: opts.stats, world: opts.world },
     signal: opts.signal,
   });
-  return result.blob({ format: "png" });
+  const blob = await result.blob({ format: "png" });
+  // A cancel landing during render/blob finalization must not produce a file,
+  // even when the underlying renderer ignores the signal and resolves.
+  if (opts.signal?.aborted) throw new DOMException("PNG download cancelled", "AbortError");
+  return blob;
 }
 
 export type DownloadAllResult = {
@@ -123,7 +127,12 @@ export async function downloadAllAsZip(opts: {
     }
     opts.onProgress?.(i + 1, opts.slides.length);
   }
+  if (opts.signal?.aborted) {
+    await writer.close().catch(() => undefined);
+    throw abortError();
+  }
   const blob = await writer.close();
+  if (opts.signal?.aborted) throw abortError();
   return { blob, failures };
 }
 

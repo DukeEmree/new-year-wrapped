@@ -216,6 +216,7 @@ export const en = {
   themeLabel: "Theme",
 
   demoErrorTitle: "Could not open your Wrapped.",
+  playErrorTitle: "Your Wrapped could not be loaded.",
   demoEmpty:
     "No slides have data yet. Run “bun run demo” for a quick preview, or create your own from the home page.",
 
@@ -296,6 +297,7 @@ export const en = {
   watchMine: "Watch my Wrapped",
   buildAgain: "Build again",
   buildError: "The build failed.",
+  buildStaleNotice: "Your answers changed while that build was running, so it wasn't kept as your result. Build again to use your current answers.",
   stageRuntime: "Loading the builder",
   stageFiles: "Reading your files",
   stageWhatsapp: "WhatsApp",

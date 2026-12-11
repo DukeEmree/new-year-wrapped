@@ -130,6 +130,67 @@ def test_web_build_ignores_stale_media_from_earlier_run(tmp_path):
         assert (out / rel).is_file(), rel
 
 
+def test_web_warnings_mapping_rewrites_cli_hints_and_omits_absent_platforms():
+    cli = [
+        "data/whatsapp/chats has no chat zips: whatsapp section null",
+        "data/instagram/export not found: instagram section null",
+        "data/reddit/export not found: reddit section null",
+        "data/google/export/Takeout not found: youtube and google sections null",
+        "data/google/photos is empty: google.photos null",
+        "data/steam is empty: steam section null",
+        "Add your display name to me.whatsapp in config.yaml; 2 candidate(s) (pass --show-candidates to view)",
+        "Add your display name to me.instagram in config.yaml; 3 candidate(s) (pass --show-candidates to view)",
+        "Add your username to me.reddit in config.yaml; most frequent: pass --show-candidates to view",
+        "None of the names in me.whatsapp matched a sender in the chats",
+        "None of the names in me.instagram matched a sender in DMs",
+        "ffmpeg/ffprobe not found: GIF detection uses built-in MP4 parser; voice note durations skipped",
+        "No chat zip files found in data/whatsapp/chats",
+        "Steam: no purchases found in 2026: steam section null",
+        "Google Photos: no items found in 2026: google.photos null",
+        "Instagram: post_comments_*.json/html not found",
+    ]
+    mapped = web._web_warnings(list(cli))
+    # Absent-platform warnings are omitted entirely.
+    assert not any("section null" in w or "sections null" in w for w in mapped)
+    assert not any(w.startswith("data/") for w in mapped)
+    # Candidate hints become Who-step instructions; candidate counts survive,
+    # and no CLI-only wording remains.
+    assert "Pick your WhatsApp display name in “Who are you?” to separate your messages (2 candidate(s) found)." in mapped
+    assert "Pick your Instagram display name in “Who are you?” to separate your messages (3 candidate(s) found)." in mapped
+    assert "Pick your Reddit username in “Who are you?” to separate your messages" in mapped
+    assert any("Who are you?" in w and "match" in w for w in mapped)
+    assert not any("config.yaml" in w or "--show-candidates" in w or "me.whatsapp" in w or "me.instagram" in w or "me.reddit" in w for w in mapped)
+    assert not any("ffmpeg/ffprobe not found" in w for w in mapped)
+    assert "Instagram: post_comments_*.json/html not found" in mapped
+
+
+def test_web_build_warnings_are_browser_facing_and_cli_unchanged(tmp_path):
+    data = _fixture_data(tmp_path)
+    no_me = dict(CFG, me={"whatsapp": [], "instagram": [], "reddit": ""})
+    out = tmp_path / "out-web"
+    web_result = json.loads(web.build(str(data), json.dumps(no_me), str(out)))
+    for w in web_result["warnings"]:
+        assert "config.yaml" not in w, w
+        assert "--show-candidates" not in w, w
+        assert "section null" not in w and "sections null" not in w, w
+        assert "Alex Example" not in w and "Sam Sample" not in w and "alex_example" not in w, w
+    assert any("Who are you?" in w for w in web_result["warnings"])
+
+    # CLI output stays byte-identical: the shared builders still emit the
+    # original config.yaml / --show-candidates wording.
+    cli_warnings: list[str] = []
+    build_stats.build(dict(no_me, people=[]), data, tmp_path / "web-cli", cli_warnings)
+    assert "Add your display name to me.whatsapp in config.yaml; 2 candidate(s) (pass --show-candidates to view)" in cli_warnings
+    assert "Add your username to me.reddit in config.yaml; most frequent: pass --show-candidates to view" in cli_warnings
+
+
+def test_web_build_on_empty_data_has_no_warnings(tmp_path):
+    data = tmp_path / "empty"
+    data.mkdir()
+    result = json.loads(web.build(str(data), "{}", str(tmp_path / "out")))
+    assert result["warnings"] == []
+
+
 def test_web_config_defaults(tmp_path):
     # empty data dir + minimal cfg: defaults (year/timezone/language/anonymize) apply
     data = tmp_path / "empty"

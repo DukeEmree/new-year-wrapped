@@ -164,7 +164,7 @@ describe("renderFilmVideo (injected renderer)", () => {
       return { getBlob: async () => new Blob(["video"], { type: "video/mp4" }) };
     };
     const progress: number[] = [];
-    const blob = await renderFilmVideo({
+    const { blob, pick } = await renderFilmVideo({
       stats: demoLikeStats(),
       world: "wrapped",
       profile: "fast",
@@ -177,6 +177,7 @@ describe("renderFilmVideo (injected renderer)", () => {
       renderer,
     });
     expect(blob.type).toBe("video/mp4");
+    expect(pick).toEqual({ container: "mp4", videoCodec: "h264", audioCodec: "aac", extension: "mp4" });
     expect(progress).toEqual([0.5]);
     const args = seen as unknown as Parameters<RenderFilmFn>[0];
     expect(args.composition.width).toBe(1080);
@@ -212,6 +213,36 @@ describe("renderFilmVideo (injected renderer)", () => {
     const args = seen as unknown as Parameters<RenderFilmFn>[0];
     expect(args.inputProps.music).toBe(true);
     expect(args.audioCodec).toBe("aac");
+  });
+
+  test("returns the effective pick so the filename matches the rendered container", async () => {
+    let seen: Parameters<RenderFilmFn>[0] | null = null;
+    const renderer: RenderFilmFn = async (args) => {
+      seen = args;
+      return { getBlob: async () => new Blob(["v"], { type: "video/webm" }) };
+    };
+    // H.264 encodes but no MP4 audio codec does; WebM/Opus works.
+    const canRender: CanRenderFn = async (args) => ({
+      canRender: args.container === "webm" || (args.videoCodec === "h264" && args.audioCodec === null),
+      resolvedAudioCodec: args.audioCodec,
+    });
+    const result = await renderFilmVideo({
+      stats: demoLikeStats(),
+      world: "notifications",
+      profile: "normal",
+      draft: true,
+      bpm: BPM,
+      hasAudio: true,
+      // Silent probe picked mp4/h264; the audio re-derive must surface webm.
+      pick: { container: "mp4", videoCodec: "h264", audioCodec: null, extension: "mp4" },
+      canRender,
+      renderer,
+    });
+    const args = seen as unknown as Parameters<RenderFilmFn>[0];
+    expect(args.container).toBe("webm");
+    expect(result.pick.container).toBe("webm");
+    expect(result.pick.extension).toBe("webm");
+    expect(filmFilename("notifications", "normal", true, result.pick.extension)).toBe("wrapped-notifications-film-draft.webm");
   });
 
   test("hasAudio with no encodable audio pick throws instead of rendering mute", async () => {

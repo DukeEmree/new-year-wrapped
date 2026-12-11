@@ -28,6 +28,7 @@ imports ``wrapped.github.build``.
 """
 
 import json
+import re
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -40,6 +41,84 @@ from wrapped.reddit.build import candidates as _reddit_candidates
 from wrapped.whatsapp.build import candidates as _whatsapp_candidates
 
 _WEB_PLATFORMS = ("whatsapp", "instagram", "reddit", "google", "steam")
+
+# Warnings for platforms the user never uploaded: the shared builders report
+# the missing CLI data/ roots, which browser users cannot act on. Omitted.
+_ABSENT_PLATFORM_PREFIXES = (
+    "data/whatsapp/chats has no chat zips",
+    "data/instagram/export not found",
+    "data/reddit/export not found",
+    "data/google/export/Takeout not found",
+    "data/google/photos is empty",
+    "data/steam is empty",
+)
+
+_CANDIDATE_RE = {
+    "whatsapp": (
+        re.compile(r"^Add your display name to me\.whatsapp in config\.yaml; (\d+) candidate\(s\)"),
+        "Pick your WhatsApp display name in “Who are you?” to separate your messages ({n} candidate(s) found).",
+    ),
+    "instagram": (
+        re.compile(r"^Add your display name to me\.instagram in config\.yaml; (\d+) candidate\(s\)"),
+        "Pick your Instagram display name in “Who are you?” to separate your messages ({n} candidate(s) found).",
+    ),
+    "reddit": (
+        re.compile(r"^Add your username to me\.reddit in config\.yaml; most frequent:"),
+        "Pick your Reddit username in “Who are you?” to separate your messages",
+    ),
+}
+
+_UNMATCHED_REWRITES = (
+    (
+        "None of the names in me.whatsapp matched a sender in the chats",
+        "Your WhatsApp name didn’t match any sender in the chats — check your pick in “Who are you?”.",
+    ),
+    (
+        "None of the names in me.instagram matched a sender in DMs",
+        "Your Instagram name didn’t match any sender in your DMs — check your pick in “Who are you?”.",
+    ),
+)
+
+_SECTION_NULL_RE = re.compile(r"^(.*): [a-z0-9_.]+(?: and [a-z0-9_.]+)? sections? null$")
+
+
+def _web_warnings(warnings: list[str]) -> list[str]:
+    """Map shared-build warnings to browser-facing text (CLI output unchanged).
+
+    CLI-only hints (``config.yaml``, ``me.*``, ``--show-candidates``) become
+    Who-step instructions that keep candidate counts but never names. Absent
+    platforms are omitted; remaining ``: <section> null`` suffixes are dropped.
+    """
+    out: list[str] = []
+    for warning in warnings:
+        if warning.startswith(_ABSENT_PLATFORM_PREFIXES):
+            continue
+        rewritten = warning
+        matched = False
+        for pattern, template in _CANDIDATE_RE.values():
+            m = pattern.match(warning)
+            if m:
+                rewritten = template.format(n=m.group(1)) if m.groups() else template
+                matched = True
+                break
+        if not matched:
+            for original, replacement in _UNMATCHED_REWRITES:
+                if warning == original:
+                    rewritten = replacement
+                    matched = True
+                    break
+        if not matched and warning.startswith("ffmpeg/ffprobe not found"):
+            rewritten = "Voice note durations are not available in the browser builder."
+            matched = True
+        if not matched and warning == "No chat zip files found in data/whatsapp/chats":
+            rewritten = "No WhatsApp chat ZIPs were found."
+            matched = True
+        if not matched:
+            m = _SECTION_NULL_RE.match(warning)
+            if m:
+                rewritten = f"{m.group(1)}."
+        out.append(rewritten)
+    return out
 
 
 def _name_list(value) -> list[str]:
@@ -135,5 +214,5 @@ def build(data_dir: str, cfg_json: str, out_dir: str,
             if p.is_file()
         ]
     return json.dumps(
-        {"stats": stats, "warnings": warnings, "media": media}, ensure_ascii=False
+        {"stats": stats, "warnings": _web_warnings(warnings), "media": media}, ensure_ascii=False
     )

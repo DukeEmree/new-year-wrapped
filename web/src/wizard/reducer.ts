@@ -32,6 +32,8 @@ export type WizardState = {
   buildProgress: Progress | null;
   warnings: string[];
   buildError: string | null;
+  /** True after a build finished for answers the user changed mid-build (result not shown as done). */
+  buildStale: boolean;
 };
 
 /**
@@ -97,6 +99,7 @@ export function initialWizardState(now: Date = new Date(), timezone: string = br
     buildProgress: null,
     warnings: [],
     buildError: null,
+    buildStale: false,
   };
 }
 
@@ -122,6 +125,7 @@ export type WizardAction =
   | { type: "BUILD_PROGRESS"; progress: Progress }
   | { type: "BUILD_DONE"; warnings: string[] }
   | { type: "BUILD_ERROR"; message: string }
+  | { type: "BUILD_STALE" }
   | { type: "BUILD_RESET" };
 
 function withStep(state: WizardState, stepIndex: number): WizardState {
@@ -141,8 +145,8 @@ function toggle(list: string[], name: string): string[] {
  */
 function buildReset(state: WizardState): Partial<WizardState> {
   return state.buildState === "done" || state.buildState === "error"
-    ? { buildState: "idle", buildError: null, buildProgress: null, warnings: [] }
-    : {};
+    ? { buildState: "idle", buildError: null, buildProgress: null, warnings: [], buildStale: false }
+    : { buildStale: false };
 }
 
 /** Per-step gate for the Continue button. The "who" step is always passable (skip is allowed). */
@@ -172,6 +176,20 @@ export function buildConfigFromState(state: WizardState): BuildConfig {
       reddit: state.skipMe ? "" : state.meReddit,
     },
   };
+}
+
+/**
+ * Fingerprint of everything that affects a build: the mapped BuildConfig
+ * plus the uploaded file set (name/size/mtime). Wizard compares the
+ * signature captured at build start with the current one when the build
+ * finishes; a mismatch means the user changed answers mid-build and the
+ * result must not be shown as done for the new answers.
+ */
+export function buildSignature(state: WizardState): string {
+  return JSON.stringify({
+    config: buildConfigFromState(state),
+    files: state.files.map((f) => `${f.name}:${f.size}:${f.lastModified}`),
+  });
 }
 
 export function wizardReducer(state: WizardState, action: WizardAction): WizardState {
@@ -228,11 +246,13 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
     case "BUILD_PROGRESS":
       return { ...state, buildState: "building", buildError: null, buildProgress: action.progress };
     case "BUILD_DONE":
-      return { ...state, buildState: "done", warnings: action.warnings, buildProgress: { stage: "done", fraction: 1 } };
+      return { ...state, buildState: "done", buildStale: false, warnings: action.warnings, buildProgress: { stage: "done", fraction: 1 } };
     case "BUILD_ERROR":
       return { ...state, buildState: "error", buildError: action.message };
+    case "BUILD_STALE":
+      return { ...state, buildState: "idle", buildStale: true, buildError: null, buildProgress: null, warnings: [] };
     case "BUILD_RESET":
-      return { ...state, buildState: "idle", buildError: null, buildProgress: null, warnings: [] };
+      return { ...state, buildState: "idle", buildError: null, buildProgress: null, warnings: [], buildStale: false };
     default:
       return state;
   }

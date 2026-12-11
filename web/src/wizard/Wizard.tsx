@@ -2,7 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { engine } from "../engine/index";
 import { useI18n } from "../i18n/index";
 import { saveBuild } from "../store/index";
-import { STEP_IDS, buildConfigFromState, canProceed, initialWizardState, wizardReducer } from "./reducer";
+import { STEP_IDS, buildConfigFromState, buildSignature, canProceed, initialWizardState, wizardReducer } from "./reducer";
 import { shouldLoadCandidates, whoLookupAfterInvalidation } from "./whoLookup";
 import { FilesStep } from "./FilesStep";
 import { YearStep } from "./YearStep";
@@ -107,14 +107,23 @@ export function Wizard() {
 
   const runBuild = useCallback(() => {
     const cfg = buildConfigFromState(stateRef.current);
+    const signature = buildSignature(stateRef.current);
     dispatch({ type: "BUILD_RESET" });
+    // The user may navigate back and change answers while this build runs;
+    // a mismatched signature at completion means the result is stale for the
+    // current answers, so it resets to idle (with a notice) instead of done.
+    const isStale = () => buildSignature(stateRef.current) !== signature;
     engine
       .build(cfg, (p) => dispatch({ type: "BUILD_PROGRESS", progress: p }))
       .then(async (result) => {
         await saveBuild({ result, config: cfg, savedAt: Date.now() });
-        dispatch({ type: "BUILD_DONE", warnings: result.warnings });
+        if (isStale()) dispatch({ type: "BUILD_STALE" });
+        else dispatch({ type: "BUILD_DONE", warnings: result.warnings });
       })
-      .catch((e: unknown) => dispatch({ type: "BUILD_ERROR", message: errMessage(e) }));
+      .catch((e: unknown) => {
+        if (isStale()) dispatch({ type: "BUILD_STALE" });
+        else dispatch({ type: "BUILD_ERROR", message: errMessage(e) });
+      });
   }, []);
 
   const stepBody = (() => {

@@ -9,6 +9,9 @@ import { defineConfig } from "@playwright/test";
  */
 export default defineConfig({
   testDir: "./e2e",
+  // Creates web/public/stats.json (synthetic demo) only when missing, so a
+  // clean checkout can run #/demo + video e2e without a developer export.
+  globalSetup: "./e2e/global-setup.ts",
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
@@ -28,7 +31,9 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { browserName: "chromium" } }],
   webServer: {
-    command: "bun run build && bunx vite preview --port 4173 --strictPort --host 127.0.0.1",
+    // Ensure demo stats BEFORE the build so dist/ contains stats.json on a
+    // clean checkout (globalSetup alone runs too late for the build copy).
+    command: "node e2e/ensure-demo-stats.mjs && bun run build && bunx vite preview --port 4173 --strictPort --host 127.0.0.1",
     url: "http://127.0.0.1:4173/",
     reuseExistingServer: !process.env.CI,
     timeout: 300_000,

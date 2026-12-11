@@ -69,6 +69,32 @@ describe("renderSlidePng (injected renderer)", () => {
     expect(blob.size).toBeGreaterThan(0);
   });
 
+  test("renderSlidePng rejects when the signal aborts during blob finalization", async () => {
+    const controller = new AbortController();
+    const renderer: StillRenderer = async () => ({
+      blob: async () => {
+        controller.abort();
+        return new Blob(["late png"], { type: "image/png" });
+      },
+    });
+    await expect(
+      renderSlidePng({ stats: {} as never, world: "notifications", slide: fakeSlide("opening", 7), signal: controller.signal, renderer }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  test("downloadAllAsZip rejects when cancelled after the last slide rendered", async () => {
+    const controller = new AbortController();
+    const renderer: StillRenderer = async () => ({
+      blob: async () => {
+        controller.abort();
+        return new Blob(["late png"], { type: "image/png" });
+      },
+    });
+    await expect(
+      downloadAllAsZip({ stats: {} as never, world: "notifications", slides: [fakeSlide("opening", 7)], signal: controller.signal, renderer }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   test("downloadAllAsZip rejects with AbortError when cancelled", async () => {
     const controller = new AbortController();
     controller.abort();

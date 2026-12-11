@@ -99,6 +99,7 @@ export function PlayerToolbar({
     setBusy({ kind: "single" });
     try {
       const blob = await renderSlidePng({ stats, world: theme, slide: currentSlide, signal: controller.signal });
+      if (controller.signal.aborted) return;
       saveBlob(blob, slidePngFilename(theme, effectiveIndex + 1, currentSlide.id));
     } catch (err) {
       if (!controller.signal.aborted) setPngError(fill(t.pngError, { slide: currentSlide.id, error: errText(err) }));
@@ -122,6 +123,7 @@ export function PlayerToolbar({
         signal: controller.signal,
         onProgress: (done, total) => setBusy({ kind: "all", done, total }),
       });
+      if (controller.signal.aborted) return;
       saveBlob(blob, `wrapped-${theme}.zip`);
       if (failures.length) setPngError(fill(t.pngFailedSlides, { slides: failures.join(", ") }));
     } catch (err) {

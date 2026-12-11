@@ -56,24 +56,26 @@ def has_ffprobe() -> bool:
 
 
 def _scan_boxes(data: bytes, start: int, end: int):
-    """List (type_bytes, payload_start, payload_end) for boxes in data[start:end].
+    """Yield ``(type_bytes, payload_start, payload_end)`` for boxes in data[start:end].
 
-    Returns ``(boxes, truncated)`` where ``truncated`` is True if the range
-    does not tile exactly into boxes (incomplete header, a declared size
-    running past ``end``, or a size smaller than its own header). Handles
-    32-bit, 64-bit (size==1) and to-EOF (size==0) box sizes.
+    Streaming generator: boxes are produced one at a time and never retained,
+    so a moov full of tiny padding boxes costs O(1) memory. The generator's
+    return value (``StopIteration.value``) is the truncated flag: True if the
+    range does not tile exactly into boxes (incomplete header, a declared size
+    running past ``end``, or a size smaller than its own header). The incomplete
+    trailing box is not yielded -- callers discard results when truncated.
+    Handles 32-bit, 64-bit (size==1) and to-EOF (size==0) box sizes.
     """
-    boxes = []
     pos = start
     while pos < end:
         if pos + 8 > end:
-            return boxes, True
+            return True
         size32 = int.from_bytes(data[pos:pos + 4], "big")
         box_type = bytes(data[pos + 4:pos + 8])
         header = 8
         if size32 == 1:
             if pos + 16 > end:
-                return boxes, True
+                return True
             size = int.from_bytes(data[pos + 8:pos + 16], "big")
             header = 16
         elif size32 == 0:
@@ -81,13 +83,23 @@ def _scan_boxes(data: bytes, start: int, end: int):
         else:
             size = size32
         if size < header:
-            return boxes, True
+            return True
         if pos + size > end:
-            boxes.append((box_type, pos + header, end))
-            return boxes, True
-        boxes.append((box_type, pos + header, pos + size))
+            return True
+        yield (box_type, pos + header, pos + size)
         pos += size
-    return boxes, False
+    return False
+
+
+def _run_scan(data: bytes, start: int, end: int, handle) -> bool:
+    """Call ``handle(box_type, payload_start, payload_end)`` per box; return truncated."""
+    boxes = _scan_boxes(data, start, end)
+    while True:
+        try:
+            box_type, s, e = next(boxes)
+        except StopIteration as stop:
+            return bool(stop.value)
+        handle(box_type, s, e)
 
 
 def _mvhd_duration(data: bytes, start: int, end: int) -> float | None:
@@ -112,18 +124,20 @@ def _mvhd_duration(data: bytes, start: int, end: int) -> float | None:
 
 def _trak_has_audio(data: bytes, start: int, end: int) -> tuple[bool, bool]:
     """(has_audio, truncated) for one trak box's payload range."""
-    boxes, truncated = _scan_boxes(data, start, end)
-    has_audio = False
-    for box_type, s, e in boxes:
+    state = {"has_audio": False, "truncated": False}
+
+    def handle_mdia_inner(inner_type: bytes, s2: int, e2: int) -> None:
+        # hdlr payload: version/flags(4) pre_defined(4) handler_type(4)
+        if inner_type == b"hdlr" and e2 - s2 >= 12 and data[s2 + 8:s2 + 12] == b"soun":
+            state["has_audio"] = True
+
+    def handle_trak(box_type: bytes, s: int, e: int) -> None:
         if box_type != b"mdia":
-            continue
-        inner, inner_truncated = _scan_boxes(data, s, e)
-        truncated = truncated or inner_truncated
-        for inner_type, s2, e2 in inner:
-            # hdlr payload: version/flags(4) pre_defined(4) handler_type(4)
-            if inner_type == b"hdlr" and e2 - s2 >= 12 and data[s2 + 8:s2 + 12] == b"soun":
-                has_audio = True
-    return has_audio, truncated
+            return
+        state["truncated"] = _run_scan(data, s, e, handle_mdia_inner) or state["truncated"]
+
+    state["truncated"] = _run_scan(data, start, end, handle_trak) or state["truncated"]
+    return state["has_audio"], state["truncated"]
 
 
 #: Upper bound on the moov payload the streaming prober will read into
@@ -138,17 +152,18 @@ def _unknown_probe() -> dict:
 
 def _parse_moov_payload(payload: bytes) -> tuple[float | None, bool, bool]:
     """(duration, has_audio, truncated) from one moov box's payload bytes."""
-    duration: float | None = None
-    has_audio = False
-    moov_boxes, truncated = _scan_boxes(payload, 0, len(payload))
-    for inner_type, s2, e2 in moov_boxes:
-        if inner_type == b"mvhd" and duration is None:
-            duration = _mvhd_duration(payload, s2, e2)
+    state = {"duration": None, "has_audio": False, "truncated": False}
+
+    def handle(inner_type: bytes, s2: int, e2: int) -> None:
+        if inner_type == b"mvhd" and state["duration"] is None:
+            state["duration"] = _mvhd_duration(payload, s2, e2)
         elif inner_type == b"trak":
             trak_audio, trak_truncated = _trak_has_audio(payload, s2, e2)
-            has_audio = has_audio or trak_audio
-            truncated = truncated or trak_truncated
-    return duration, has_audio, truncated
+            state["has_audio"] = state["has_audio"] or trak_audio
+            state["truncated"] = state["truncated"] or trak_truncated
+
+    state["truncated"] = _run_scan(payload, 0, len(payload), handle) or state["truncated"]
+    return state["duration"], state["has_audio"], state["truncated"]
 
 
 def probe_mp4_stream(f, size: int | None = None) -> dict:

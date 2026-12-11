@@ -161,8 +161,8 @@ function PlayPage() {
   useEffect(() => {
     let live = true;
     let revoke: (() => void) | undefined;
-    loadBuild()
-      .then((build) => {
+    Promise.all([loadBuild(), fontsReady])
+      .then(([build]) => {
         if (!live) return;
         if (!build) {
           window.location.hash = "#/create";
@@ -190,8 +190,16 @@ function PlayPage() {
         {state.kind === "loading" && <p className="text-2xl font-semibold text-paper-dim">{t.loading}</p>}
         {state.kind === "error" && (
           <>
-            <p className="text-3xl font-bold">{t.demoErrorTitle}</p>
+            <p className="text-3xl font-bold">{t.playErrorTitle}</p>
             <p className="mt-3 text-sm leading-relaxed text-paper-dim">{state.message}</p>
+            <p className="mt-5 flex flex-wrap gap-3">
+              <a href="#/" className="rounded-full bg-paper/10 px-5 py-2.5 text-sm font-semibold hover:bg-paper/20">
+                {t.home}
+              </a>
+              <a href="#/create" className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-ink hover:opacity-90">
+                {t.createCta}
+              </a>
+            </p>
           </>
         )}
       </div>

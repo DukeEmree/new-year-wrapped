@@ -231,6 +231,51 @@ def test_probe_many_sequential_without_ffprobe(tmp_path, monkeypatch):
     assert all(not info["has_audio"] for info in infos)
 
 
+def test_parse_moov_payload_streams_tiny_boxes_without_retaining_them():
+    # ~1M empty 8-byte boxes inside moov: the parser must not build a list of
+    # one tuple per box (that was ~tens of MB for an 8 MiB payload).
+    import inspect
+    import tracemalloc
+
+    assert inspect.isgeneratorfunction(media._scan_boxes)
+    payload = _mvhd(0, 1000, 3000) + (8).to_bytes(4, "big") + b"free"
+    payload = payload + ((8).to_bytes(4, "big") + b"free") * 1_000_000
+    tracemalloc.start()
+    try:
+        duration, has_audio, truncated = media._parse_moov_payload(payload)
+        _current, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert (duration, has_audio, truncated) == (3.0, False, False)
+    assert peak < 4 * 1024 * 1024, f"moov parser peak {peak} bytes for 1M tiny boxes"
+
+
+def test_parse_moov_payload_truncation_semantics_preserved():
+    # Incomplete trailing header -> truncated (probe returns unknown upstream).
+    payload = _mvhd(0, 1000, 3000) + b"\x00\x00\x00"
+    assert media._parse_moov_payload(payload)[2] is True
+    # Declared box size running past the payload end -> truncated.
+    payload = _mvhd(0, 1000, 3000) + (9999).to_bytes(4, "big") + b"free" + b"\x00" * 8
+    assert media._parse_moov_payload(payload)[2] is True
+    # Box smaller than its own header -> truncated.
+    payload = _mvhd(0, 1000, 3000) + (4).to_bytes(4, "big") + b"free" + b"\x00" * 8
+    assert media._parse_moov_payload(payload)[2] is True
+
+
+def test_gif_folder_stats_without_ffprobe_counts_silent_5s_mp4(tmp_path, monkeypatch):
+    monkeypatch.setattr(media, "has_ffprobe", lambda: False)
+    folder = tmp_path / "WhatsApp Animated Gifs"
+    (folder / "Sent").mkdir(parents=True)
+    (folder / "Private").mkdir(parents=True)
+    (folder / "Sent" / "VID-20260101-WA0001.mp4").write_bytes(_mp4(_mvhd(0, 1000, 5000), [b"vide"]))
+    (folder / "Private" / "VID-20260102-WA0001.mp4").write_bytes(_mp4(_mvhd(0, 1000, 5000), [b"soun"]))
+    warnings: list[str] = []
+    stats = media.gif_folder_stats(folder, 2026, tmp_path / "media", warnings)
+    assert stats is not None
+    assert stats["sent"] == 1  # 5s silent MP4 counts as a GIF with no ffprobe
+    assert stats["received"] == 0  # has audio -> not a GIF
+
+
 def test_gif_classification_from_pure_probe():
     short_silent = media.probe_mp4_bytes(_mp4(_mvhd(0, 1000, 2000), [b"vide"]))
     assert media.is_gif(short_silent)

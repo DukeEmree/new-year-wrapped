@@ -3,6 +3,7 @@ import type { ScanResult } from "../engine/types";
 import {
   STEP_IDS,
   buildConfigFromState,
+  buildSignature,
   canProceed,
   defaultYear,
   initialWizardState,
@@ -187,6 +188,42 @@ describe("wizard reducer", () => {
     ] as const) {
       expect(wizardReducer(done, action).buildState).toBe("idle");
     }
+  });
+
+  test("steam textarea edits alone do not enter the build; only SET_FILES (resetting) does", () => {
+    // FilesStep turns pasted text into a File via onFiles -> SET_FILES, which
+    // calls buildReset. The raw textarea text alone never reaches the engine.
+    const done = at(5, { buildState: "done", warnings: ["old"], steamText: "" });
+    const edited = wizardReducer(done, { type: "SET_STEAM_TEXT", text: "pasted purchases" });
+    expect(edited.steamText).toBe("pasted purchases");
+    expect(edited.buildState).toBe("done");
+    const withFile = wizardReducer(edited, { type: "SET_FILES", files: [new File(["pasted purchases"], "steam-purchase-history.txt")] });
+    expect(withFile.buildState).toBe("idle");
+  });
+
+  test("buildSignature covers build config answers and the file set", () => {
+    const base = at(5, { files: [new File(["x"], "a.zip")] });
+    const sig = buildSignature(base);
+    expect(buildSignature({ ...base })).toBe(sig);
+    expect(buildSignature({ ...base, year: 2024 })).not.toBe(sig);
+    expect(buildSignature({ ...base, meReddit: "u/other" })).not.toBe(sig);
+    expect(buildSignature({ ...base, anonymize: false })).not.toBe(sig);
+    expect(buildSignature({ ...base, files: [new File(["y"], "b.zip")] })).not.toBe(sig);
+    expect(buildSignature({ ...base, files: [...base.files, new File(["z"], "c.zip")] })).not.toBe(sig);
+  });
+
+  test("BUILD_STALE resets a finished-while-answers-changed build to idle with a notice", () => {
+    const building = at(5, { buildState: "building", buildProgress: { stage: "overall", fraction: 0.5 } });
+    const stale = wizardReducer(building, { type: "BUILD_STALE" });
+    expect(stale.buildState).toBe("idle");
+    expect(stale.buildStale).toBe(true);
+    expect(stale.buildProgress).toBeNull();
+    expect(stale.warnings).toEqual([]);
+    // A fresh build attempt clears the notice.
+    expect(wizardReducer(stale, { type: "BUILD_RESET" }).buildStale).toBe(false);
+    const done = wizardReducer(stale, { type: "BUILD_DONE", warnings: [] });
+    expect(done.buildState).toBe("done");
+    expect(done.buildStale).toBe(false);
   });
 
   test("changing an answer does not disturb an in-progress build", () => {

@@ -25,13 +25,20 @@ export function BuildStep({ state, onBuild }: { state: WizardState; onBuild: () 
       <p className="text-sm leading-relaxed text-paper-dim">{t.buildBody}</p>
 
       {state.buildState === "idle" && (
-        <button
-          type="button"
-          onClick={onBuild}
-          className="mt-6 rounded-full bg-accent px-7 py-3.5 text-base font-semibold text-ink transition-transform hover:scale-[1.03] active:scale-[0.98]"
-        >
-          {t.buildButton}
-        </button>
+        <>
+          {state.buildStale && (
+            <p role="status" className="mt-4 rounded-2xl bg-amber-400/10 p-4 text-sm font-semibold text-amber-100">
+              {t.buildStaleNotice}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={onBuild}
+            className="mt-6 rounded-full bg-accent px-7 py-3.5 text-base font-semibold text-ink transition-transform hover:scale-[1.03] active:scale-[0.98]"
+          >
+            {t.buildButton}
+          </button>
+        </>
       )}
 
       {state.buildState === "building" && (

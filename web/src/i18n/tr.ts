@@ -219,6 +219,7 @@ export const tr: Dictionary = {
   themeLabel: "Tema",
 
   demoErrorTitle: "Wrapped açılamadı.",
+  playErrorTitle: "Wrapped'ın yüklenemedi.",
   demoEmpty:
     "Henüz veri içeren slayt yok. Hızlı bir önizleme için “bun run demo” çalıştır ya da ana sayfadan kendi Wrapped'ını oluştur.",
 
@@ -299,6 +300,7 @@ export const tr: Dictionary = {
   watchMine: "Wrapped'ımı izle",
   buildAgain: "Yeniden oluştur",
   buildError: "Oluşturma başarısız oldu.",
+  buildStaleNotice: "O oluşturma sürerken yanıtların değişti, bu yüzden sonuç olarak saklanmadı. Güncel yanıtlarınla yeniden oluştur.",
   stageRuntime: "Oluşturucu yükleniyor",
   stageFiles: "Dosyaların okunuyor",
   stageWhatsapp: "WhatsApp",
