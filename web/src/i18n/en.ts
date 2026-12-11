@@ -231,6 +231,7 @@ export const en = {
   stepYear: "Year & timezone",
   stepLanguage: "Slide language",
   stepWho: "Who are you?",
+  stepPeople: "Same person?",
   stepPrivacy: "Privacy",
   stepBuild: "Build",
   back: "Back",
@@ -293,6 +294,20 @@ export const en = {
   whoLoading: "Looking for your names in the exports…",
   whoError: "Could not look up your names.",
   whoSelected: "{n} selected",
+
+  peopleBody:
+    "If the same friend appears in both WhatsApp and Instagram under different names, link them here so the overall top-people slide counts them once. This step is optional.",
+  peoplePrivacyNote: "Names stay on this device and are anonymized to initials if anonymization is on.",
+  peopleWhatsApp: "WhatsApp contacts",
+  peopleInstagram: "Instagram threads",
+  peoplePickWhatsApp: "Pick a WhatsApp contact first, then tick the Instagram threads that are the same person.",
+  peopleLoading: "Looking for your people in the exports…",
+  peopleError: "Could not look up your contacts.",
+  peopleEmpty: "No one-to-one chats found for this platform.",
+  peopleMessages: "{n} messages",
+  peopleLinkedTitle: "Linked pairs",
+  peopleRemoveLink: "Remove link between {whatsapp} and {instagram}",
+  peopleSkip: "Skip",
 
   privacyToggle: "Anonymize contact names",
   privacyStepBody:

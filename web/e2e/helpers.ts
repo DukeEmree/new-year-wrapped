@@ -154,8 +154,12 @@ export function attachGuards(page: Page, origin = "http://127.0.0.1:4173"): Guar
   };
 }
 
-/** Run the shared wizard steps after files are scanned: year/tz → language → who → privacy → build → /play. */
-export async function completeWizardToPlay(page: Page): Promise<void> {
+/**
+ * Run the shared wizard steps after files are scanned: year/tz → language →
+ * who → people (when both WhatsApp + Instagram are present; skipped unless
+ * `linkSamePerson`) → privacy → build → /play.
+ */
+export async function completeWizardToPlay(page: Page, opts?: { linkSamePerson?: boolean }): Promise<void> {
   await page.getByRole("button", { name: "Continue" }).first().click();
 
   await page.locator("#wiz-year").fill(String(FIXTURE_YEAR));
@@ -174,6 +178,25 @@ export async function completeWizardToPlay(page: Page): Promise<void> {
   const rd = page.getByRole("group", { name: "Reddit username" });
   await rd.getByRole("button", { name: FIXTURE_ME.reddit }).first().click();
   await page.getByRole("button", { name: "Continue" }).first().click();
+
+  // People step (only when both WhatsApp + Instagram are present): either
+  // link Sam Sample across both platforms or skip the step.
+  const peopleWa = page.getByRole("group", { name: "WhatsApp contacts" });
+  const privacyToggle = page.getByLabel("Anonymize contact names");
+  await expect(peopleWa.or(privacyToggle).first()).toBeVisible({ timeout: 120_000 });
+  if (await peopleWa.isVisible()) {
+    if (opts?.linkSamePerson) {
+      await peopleWa.getByRole("button", { name: /Sam Sample/ }).first().click();
+      const peopleIg = page.getByRole("group", { name: "Instagram threads" });
+      await peopleIg.getByRole("button", { name: /Sam Sample/ }).first().click();
+      await expect(page.getByRole("button", { name: /Remove link between Sam Sample and Sam Sample/ })).toBeVisible({
+        timeout: 60_000,
+      });
+      await page.getByRole("button", { name: "Continue" }).first().click();
+    } else {
+      await page.getByRole("button", { name: "Skip", exact: true }).click();
+    }
+  }
 
   // Privacy step: anonymize stays ON (default).
   await expect(page.getByLabel("Anonymize contact names")).toBeChecked();

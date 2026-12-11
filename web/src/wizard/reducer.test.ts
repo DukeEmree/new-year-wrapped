@@ -7,7 +7,11 @@ import {
   canProceed,
   defaultYear,
   initialWizardState,
+  peopleFromLinks,
+  peopleStepApplicable,
+  prunePeopleLinks,
   wizardReducer,
+  type PeopleLink,
   type WizardState,
 } from "./reducer";
 
@@ -21,6 +25,15 @@ const SCAN: ScanResult = {
   },
   unrecognized: [],
 };
+
+const SCAN_BOTH: ScanResult = {
+  ...SCAN,
+  platforms: { ...SCAN.platforms, instagram: { status: "ready", detail: { files: 1 } } },
+};
+
+const LINK_SAM: PeopleLink = { whatsapp: "Sam Sample", folder: "sam_sample_111", title: "Sam Sample", others: ["Sam Sample"] };
+const LINK_SAM_ALT: PeopleLink = { whatsapp: "Sam Sample", folder: "sam_alt_222", title: "sam.alt", others: ["sam.alt"] };
+const LINK_JAMIE: PeopleLink = { whatsapp: "Jamie Example", folder: "jamie_333", title: "Jamie Example", others: ["Jamie Example"] };
 
 function at(stepIndex: number, over: Partial<WizardState> = {}): WizardState {
   const base = initialWizardState(new Date(2026, 0, 15), "Europe/Istanbul");
@@ -112,7 +125,7 @@ describe("wizard reducer", () => {
   });
 
   test("buildConfigFromState maps the wizard answers", () => {
-    const s = at(4, { year: 2024, timezone: "Europe/London", language: "tr", anonymize: false });
+    const s = at(5, { year: 2024, timezone: "Europe/London", language: "tr", anonymize: false });
     const cfg = buildConfigFromState(s);
     expect(cfg).toEqual({
       year: 2024,
@@ -172,13 +185,13 @@ describe("wizard reducer", () => {
   });
 
   test("changing an answer after a completed build resets the build state", () => {
-    let s = at(5, { buildState: "done", warnings: [{ text: "old warning" }], buildProgress: { stage: "done", fraction: 1 } });
+    let s = at(6, { buildState: "done", warnings: [{ text: "old warning" }], buildProgress: { stage: "done", fraction: 1 } });
     s = wizardReducer(s, { type: "SET_YEAR", year: 2024 });
     expect(s.buildState).toBe("idle");
     expect(s.warnings).toEqual([]);
     expect(s.buildProgress).toBeNull();
 
-    const done = at(5, { buildState: "done", warnings: [{ text: "old warning" }] });
+    const done = at(6, { buildState: "done", warnings: [{ text: "old warning" }] });
     for (const action of [
       { type: "SET_TIMEZONE", timezone: "UTC" },
       { type: "SET_LANGUAGE", language: "tr" },
@@ -193,7 +206,7 @@ describe("wizard reducer", () => {
   test("steam textarea edits alone do not enter the build; only SET_FILES (resetting) does", () => {
     // FilesStep turns pasted text into a File via onFiles -> SET_FILES, which
     // calls buildReset. The raw textarea text alone never reaches the engine.
-    const done = at(5, { buildState: "done", warnings: [{ text: "old" }], steamText: "" });
+    const done = at(6, { buildState: "done", warnings: [{ text: "old" }], steamText: "" });
     const edited = wizardReducer(done, { type: "SET_STEAM_TEXT", text: "pasted purchases" });
     expect(edited.steamText).toBe("pasted purchases");
     expect(edited.buildState).toBe("done");
@@ -202,7 +215,7 @@ describe("wizard reducer", () => {
   });
 
   test("buildSignature covers build config answers and the file set", () => {
-    const base = at(5, { files: [new File(["x"], "a.zip")] });
+    const base = at(6, { files: [new File(["x"], "a.zip")] });
     const sig = buildSignature(base);
     expect(buildSignature({ ...base })).toBe(sig);
     expect(buildSignature({ ...base, year: 2024 })).not.toBe(sig);
@@ -213,7 +226,7 @@ describe("wizard reducer", () => {
   });
 
   test("BUILD_STALE resets a finished-while-answers-changed build to idle with a notice", () => {
-    const building = at(5, { buildState: "building", buildProgress: { stage: "overall", fraction: 0.5 } });
+    const building = at(6, { buildState: "building", buildProgress: { stage: "overall", fraction: 0.5 } });
     const stale = wizardReducer(building, { type: "BUILD_STALE" });
     expect(stale.buildState).toBe("idle");
     expect(stale.buildStale).toBe(true);
@@ -227,9 +240,118 @@ describe("wizard reducer", () => {
   });
 
   test("changing an answer does not disturb an in-progress build", () => {
-    const building = at(5, { buildState: "building", buildProgress: { stage: "overall", fraction: 0.5 } });
+    const building = at(6, { buildState: "building", buildProgress: { stage: "overall", fraction: 0.5 } });
     const next = wizardReducer(building, { type: "SET_YEAR", year: 2024 });
     expect(next.buildState).toBe("building");
     expect(next.buildProgress).toEqual({ stage: "overall", fraction: 0.5 });
+  });
+});
+
+describe("people (same-person) step", () => {
+  test("step order: people sits between who and privacy; initial state has no links", () => {
+    expect(STEP_IDS).toEqual(["files", "year", "language", "who", "people", "privacy", "build"]);
+    const s = initialWizardState(new Date(2026, 0, 1), "UTC");
+    expect(s.peopleCandidates).toBeNull();
+    expect(s.peopleLinks).toEqual([]);
+  });
+
+  test("applicable only when BOTH whatsapp and instagram are present; navigation skips it otherwise", () => {
+    expect(peopleStepApplicable(SCAN)).toBe(false); // whatsapp only
+    expect(peopleStepApplicable(SCAN_BOTH)).toBe(true);
+    expect(peopleStepApplicable(null)).toBe(false);
+
+    const whoNoIg = wizardReducer(at(3, { scan: SCAN }), { type: "NEXT" });
+    expect(whoNoIg.step).toBe("privacy");
+    expect(wizardReducer(whoNoIg, { type: "BACK" }).step).toBe("who");
+
+    const whoBoth = wizardReducer(at(3, { scan: SCAN_BOTH }), { type: "NEXT" });
+    expect(whoBoth.step).toBe("people");
+    const privacy = wizardReducer(whoBoth, { type: "NEXT" });
+    expect(privacy.step).toBe("privacy");
+    expect(wizardReducer(privacy, { type: "BACK" }).step).toBe("people");
+    // GOTO cannot land on the skipped step either.
+    expect(wizardReducer(at(5, { scan: SCAN }), { type: "GOTO", stepIndex: 4 }).step).toBe("privacy");
+  });
+
+  test("toggling a link builds the config.yaml-shaped people entry; toggling again removes it", () => {
+    let s = at(4, { scan: SCAN_BOTH });
+    s = wizardReducer(s, { type: "TOGGLE_PEOPLE_LINK", link: LINK_SAM });
+    expect(s.peopleLinks).toEqual([LINK_SAM]);
+    expect(buildConfigFromState(s).people).toEqual([
+      { whatsapp: "Sam Sample", instagram: ["Sam Sample"], instagram_threads: ["sam_sample_111"] },
+    ]);
+    s = wizardReducer(s, { type: "TOGGLE_PEOPLE_LINK", link: LINK_SAM });
+    expect(s.peopleLinks).toEqual([]);
+    // Empty links omit `people` entirely (back-compat with saved builds).
+    expect(buildConfigFromState(s).people).toBeUndefined();
+  });
+
+  test("a second ticked thread joins the same entry; one thread cannot link to two people", () => {
+    let s = at(4, { scan: SCAN_BOTH });
+    s = wizardReducer(s, { type: "TOGGLE_PEOPLE_LINK", link: LINK_SAM });
+    s = wizardReducer(s, { type: "TOGGLE_PEOPLE_LINK", link: LINK_SAM_ALT });
+    expect(buildConfigFromState(s).people).toEqual([
+      {
+        whatsapp: "Sam Sample",
+        instagram: ["Sam Sample", "sam.alt"],
+        instagram_threads: ["sam_sample_111", "sam_alt_222"],
+      },
+    ]);
+    // Re-ticking the same folder under another WhatsApp contact moves the link.
+    s = wizardReducer(s, { type: "TOGGLE_PEOPLE_LINK", link: { ...LINK_JAMIE, folder: LINK_SAM.folder, title: LINK_SAM.title, others: LINK_SAM.others } });
+    expect(s.peopleLinks.map((l) => l.whatsapp)).toEqual(["Sam Sample", "Jamie Example"]);
+    expect(s.peopleLinks.filter((l) => l.folder === LINK_SAM.folder)).toHaveLength(1);
+  });
+
+  test("remove-link chip and clear-people drop links; buildSignature covers people", () => {
+    const linked = at(4, { scan: SCAN_BOTH, peopleLinks: [LINK_SAM, LINK_JAMIE] });
+    const removed = wizardReducer(linked, { type: "REMOVE_PEOPLE_LINK", whatsapp: "Sam Sample", folder: LINK_SAM.folder });
+    expect(removed.peopleLinks).toEqual([LINK_JAMIE]);
+    expect(wizardReducer(linked, { type: "CLEAR_PEOPLE" }).peopleLinks).toEqual([]);
+    expect(buildSignature(linked)).not.toBe(buildSignature(removed));
+    expect(buildSignature(linked)).not.toBe(buildSignature({ ...linked, peopleLinks: [] }));
+    expect(peopleFromLinks([LINK_SAM, LINK_SAM_ALT, LINK_JAMIE])).toHaveLength(2);
+  });
+
+  test("files/year/timezone/me changes invalidate people candidates and drop links", () => {
+    const linked = at(4, {
+      scan: SCAN_BOTH,
+      peopleLinks: [LINK_SAM],
+      peopleCandidates: { whatsapp: [{ name: "Sam Sample", count: 7 }], instagram: [] },
+    });
+    for (const action of [
+      { type: "SET_FILES", files: [] },
+      { type: "SET_YEAR", year: 2024 },
+      { type: "SET_TIMEZONE", timezone: "UTC" },
+      { type: "TOGGLE_WHATSAPP_ME", name: "Alex Example" },
+      { type: "TOGGLE_INSTAGRAM_ME", name: "Alex Example" },
+      { type: "SKIP_ME" },
+    ] as const) {
+      const next = wizardReducer(linked, action);
+      expect(next.peopleCandidates).toBeNull();
+      expect(next.peopleLinks).toEqual([]);
+    }
+    // Reddit identity alone does not touch the people lists.
+    expect(wizardReducer(linked, { type: "SET_REDDIT_ME", name: "u/alex" }).peopleLinks).toEqual([LINK_SAM]);
+  });
+
+  test("fresh candidates prune links that no longer exist", () => {
+    const linked = at(4, { scan: SCAN_BOTH, peopleLinks: [LINK_SAM, LINK_JAMIE] });
+    const kept = wizardReducer(linked, {
+      type: "SET_PEOPLE_CANDIDATES",
+      candidates: {
+        whatsapp: [{ name: "Sam Sample", count: 7 }],
+        instagram: [{ folder: "sam_sample_111", title: "Sam Sample", others: ["Sam Sample"], count: 3 }],
+      },
+    });
+    expect(kept.peopleLinks).toEqual([LINK_SAM]);
+    expect(prunePeopleLinks([LINK_SAM, LINK_JAMIE], kept.peopleCandidates!)).toEqual([LINK_SAM]);
+  });
+
+  test("changing people after a completed build resets the build state", () => {
+    const done = at(6, { buildState: "done", warnings: [{ text: "old" }], peopleLinks: [LINK_SAM] });
+    expect(wizardReducer(done, { type: "TOGGLE_PEOPLE_LINK", link: LINK_JAMIE }).buildState).toBe("idle");
+    expect(wizardReducer(done, { type: "CLEAR_PEOPLE" }).buildState).toBe("idle");
+    expect(wizardReducer(done, { type: "REMOVE_PEOPLE_LINK", whatsapp: LINK_SAM.whatsapp, folder: LINK_SAM.folder }).buildState).toBe("idle");
   });
 });

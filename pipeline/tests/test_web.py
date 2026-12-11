@@ -243,6 +243,47 @@ def test_web_build_on_empty_data_has_no_warnings(tmp_path):
     assert result["warnings"] == []
 
 
+def test_people_candidates_lists_direct_chats_only(tmp_path):
+    data = _fixture_data(tmp_path)
+    result = json.loads(web.people_candidates(str(data), json.dumps(CFG)))
+    # Sam Sample is the one person with 1:1 chats on both platforms in the
+    # fixtures: 7 WhatsApp messages, 3 Instagram DM messages in 2026. The
+    # group/team chats are excluded.
+    assert result["whatsapp"] == [{"name": "Sam Sample", "count": 7}]
+    assert result["instagram"] == [
+        {"folder": "sam_sample_111", "title": "Sam Sample", "others": ["Sam Sample"], "count": 3}
+    ]
+    # A year with no messages (and no me) yields no direct chats at all.
+    empty = json.loads(web.people_candidates(str(data), json.dumps({"year": 1999, "timezone": "UTC"})))
+    assert empty == {"whatsapp": [], "instagram": []}
+
+
+def test_web_build_people_merges_and_anonymizes(tmp_path):
+    data = _fixture_data(tmp_path)
+    cfg = dict(CFG, people=[{"whatsapp": "Sam Sample", "instagram": ["Sam Sample"]}])
+    raw = web.build(str(data), json.dumps(cfg), str(tmp_path / "out-people"))
+    result = json.loads(raw)
+    merged = {"name": "S.", "total": 10, "platforms": {"whatsapp": 7, "instagram": 3},
+              "interactions": {"story_likes": 0, "liked_posts": 0}}
+    assert merged in result["stats"]["overall"]["top_people"]
+    # Anonymization runs last: the real merged name never reaches stats.json.
+    assert "Sam Sample" not in raw
+
+
+def test_web_build_people_malformed_entries_are_ignored(tmp_path):
+    data = _fixture_data(tmp_path)
+    # Non-list people and junk entries never crash the build and never merge.
+    for junk in ("nonsense", 42, [42, "x", {}, {"whatsapp": "  "}, {"whatsapp": ["Sam Sample"]}]):
+        cfg = dict(CFG, people=junk)
+        result = json.loads(web.build(str(data), json.dumps(cfg), str(tmp_path / "out-junk")))
+        assert result["stats"]["overall"]["top_people"]
+        # A list-shaped whatsapp name is the one salvageable junk entry: it
+        # merges by name like the plain string form.
+        if junk == [{"whatsapp": "Sam Sample"}] or (isinstance(junk, list) and {"whatsapp": ["Sam Sample"]} in junk):
+            assert any(r["platforms"]["whatsapp"] == 7 and r["platforms"]["instagram"] == 0
+                       for r in result["stats"]["overall"]["top_people"])
+
+
 def test_web_config_defaults(tmp_path):
     # empty data dir + minimal cfg: defaults (year/timezone/language/anonymize) apply
     data = tmp_path / "empty"

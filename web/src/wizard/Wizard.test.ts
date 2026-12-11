@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { shouldLoadCandidates, whoLookupAfterInvalidation, type WhoLookupUiState } from "./whoLookup";
+import { peopleLookupAfterInvalidation, shouldLoadPeopleCandidates, type PeopleLookupUiState } from "./peopleLookup";
 
 describe("who-step candidates lookup invalidation", () => {
   test("dropping an in-flight lookup clears loading/error so returning to who reloads", () => {
@@ -20,6 +21,26 @@ describe("who-step candidates lookup invalidation", () => {
     expect(shouldLoadCandidates("year", null, { loading: false, error: null })).toBe(false);
     expect(
       shouldLoadCandidates("who", { whatsapp: [], instagram: [], reddit: [] }, { loading: false, error: null }),
+    ).toBe(false);
+  });
+});
+
+describe("people-step candidates lookup invalidation", () => {
+  test("dropping an in-flight lookup clears loading/error so returning to people reloads", () => {
+    let ui: PeopleLookupUiState = { loading: true, error: "stale error" };
+    expect(shouldLoadPeopleCandidates("people", null, ui)).toBe(false);
+    ui = peopleLookupAfterInvalidation();
+    expect(ui).toEqual({ loading: false, error: null });
+    expect(shouldLoadPeopleCandidates("people", null, ui)).toBe(true);
+  });
+
+  test("control case: only on the people step with nothing cached yet", () => {
+    expect(shouldLoadPeopleCandidates("people", null, { loading: false, error: null })).toBe(true);
+    expect(shouldLoadPeopleCandidates("people", null, { loading: true, error: null })).toBe(false);
+    expect(shouldLoadPeopleCandidates("people", null, { loading: false, error: "boom" })).toBe(false);
+    expect(shouldLoadPeopleCandidates("who", null, { loading: false, error: null })).toBe(false);
+    expect(
+      shouldLoadPeopleCandidates("people", { whatsapp: [], instagram: [] }, { loading: false, error: null }),
     ).toBe(false);
   });
 });

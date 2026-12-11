@@ -2,11 +2,57 @@
  * Wizard state machine: pure reducer (unit-tested) + step validation.
  * Back/forward navigation only moves `step`; every answer is kept.
  */
-import type { BuildConfig, BuildWarning, Candidates, Progress, ScanResult } from "../engine/types";
+import type { BuildConfig, BuildWarning, Candidates, PeopleCandidates, PeopleEntry, Progress, ScanResult } from "../engine/types";
 import { normalizeBuildWarnings } from "../engine/warnings";
 
-export const STEP_IDS = ["files", "year", "language", "who", "privacy", "build"] as const;
+export const STEP_IDS = ["files", "year", "language", "who", "people", "privacy", "build"] as const;
 export type StepId = (typeof STEP_IDS)[number];
+
+/**
+ * One same-person link: a WhatsApp contact ticked together with one
+ * Instagram DM thread. Grouped into `PeopleEntry[]` for the build config
+ * by `peopleFromLinks`.
+ */
+export type PeopleLink = {
+  whatsapp: string;
+  folder: string;
+  title: string;
+  others: string[];
+};
+
+/** The people step only exists when both chats platforms were uploaded. */
+export function peopleStepApplicable(scan: ScanResult | null | undefined): boolean {
+  return (
+    !!scan && scan.platforms.whatsapp.status !== "missing" && scan.platforms.instagram.status !== "missing"
+  );
+}
+
+/** Drop links whose WhatsApp contact or Instagram thread no longer exists in the candidates. */
+export function prunePeopleLinks(links: PeopleLink[], candidates: PeopleCandidates): PeopleLink[] {
+  const waNames = new Set(candidates.whatsapp.map((c) => c.name));
+  const folders = new Set(candidates.instagram.map((c) => c.folder));
+  return links.filter((l) => waNames.has(l.whatsapp) && folders.has(l.folder));
+}
+
+/** Group flat links into config.yaml-shaped `people` entries, in first-linked order. */
+export function peopleFromLinks(links: PeopleLink[]): PeopleEntry[] {
+  const byWhatsapp = new Map<string, { entry: PeopleEntry; names: Set<string> }>();
+  for (const link of links) {
+    let slot = byWhatsapp.get(link.whatsapp);
+    if (!slot) {
+      slot = { entry: { whatsapp: link.whatsapp }, names: new Set() };
+      byWhatsapp.set(link.whatsapp, slot);
+    }
+    for (const name of [...link.others, link.title]) {
+      if (name) slot.names.add(name);
+    }
+    slot.entry.instagram_threads = [...(slot.entry.instagram_threads ?? []), link.folder];
+  }
+  return [...byWhatsapp.values()].map(({ entry, names }) => {
+    if (names.size > 0) entry.instagram = [...names];
+    return entry;
+  });
+}
 
 export type RuntimeState = "idle" | "loading" | "ready" | "error";
 export type BuildState = "idle" | "building" | "done" | "error";
@@ -25,6 +71,8 @@ export type WizardState = {
   meInstagram: string[];
   meReddit: string;
   skipMe: boolean;
+  peopleCandidates: PeopleCandidates | null;
+  peopleLinks: PeopleLink[];
   anonymize: boolean;
   runtime: RuntimeState;
   runtimeProgress: Progress | null;
@@ -92,6 +140,8 @@ export function initialWizardState(now: Date = new Date(), timezone: string = br
     meInstagram: [],
     meReddit: "",
     skipMe: false,
+    peopleCandidates: null,
+    peopleLinks: [],
     anonymize: true,
     runtime: "idle",
     runtimeProgress: null,
@@ -119,6 +169,10 @@ export type WizardAction =
   | { type: "TOGGLE_INSTAGRAM_ME"; name: string }
   | { type: "SET_REDDIT_ME"; name: string }
   | { type: "SKIP_ME" }
+  | { type: "SET_PEOPLE_CANDIDATES"; candidates: PeopleCandidates }
+  | { type: "TOGGLE_PEOPLE_LINK"; link: PeopleLink }
+  | { type: "REMOVE_PEOPLE_LINK"; whatsapp: string; folder: string }
+  | { type: "CLEAR_PEOPLE" }
   | { type: "SET_ANONYMIZE"; anonymize: boolean }
   | { type: "RUNTIME_PROGRESS"; progress: Progress }
   | { type: "RUNTIME_READY" }
@@ -136,6 +190,16 @@ function withStep(state: WizardState, stepIndex: number): WizardState {
 
 function toggle(list: string[], name: string): string[] {
   return list.includes(name) ? list.filter((n) => n !== name) : [...list, name];
+}
+
+/**
+ * Files/year/timezone/me changes invalidate the people candidates (they
+ * depend on all of those): the cached lists are dropped and every link is
+ * cleared, so a stale link can never reach a build. Fresh candidates prune
+ * defensively on arrival (`SET_PEOPLE_CANDIDATES`).
+ */
+function peopleInvalidation(): Partial<WizardState> {
+  return { peopleCandidates: null, peopleLinks: [] };
 }
 
 /**
@@ -166,6 +230,7 @@ export function canProceed(state: WizardState): boolean {
 }
 
 export function buildConfigFromState(state: WizardState): BuildConfig {
+  const people = peopleFromLinks(state.peopleLinks);
   return {
     year: state.year,
     timezone: state.timezone.trim(),
@@ -176,6 +241,8 @@ export function buildConfigFromState(state: WizardState): BuildConfig {
       instagram: state.skipMe ? [] : [...state.meInstagram],
       reddit: state.skipMe ? "" : state.meReddit,
     },
+    // Omitted when empty: old saved configs have no `people` at all.
+    ...(people.length > 0 ? { people } : {}),
   };
 }
 
@@ -194,39 +261,71 @@ export function buildSignature(state: WizardState): string {
 }
 
 export function wizardReducer(state: WizardState, action: WizardAction): WizardState {
+  const peopleApplicable = peopleStepApplicable(state.scan);
   switch (action.type) {
-    case "NEXT":
-      return canProceed(state) ? withStep(state, state.stepIndex + 1) : state;
-    case "BACK":
-      return withStep(state, state.stepIndex - 1);
+    case "NEXT": {
+      if (!canProceed(state)) return state;
+      let next = state.stepIndex + 1;
+      // The people step is skipped entirely unless both platforms are present.
+      if (STEP_IDS[next] === "people" && !peopleApplicable) next += 1;
+      return withStep(state, next);
+    }
+    case "BACK": {
+      let prev = state.stepIndex - 1;
+      if (STEP_IDS[prev] === "people" && !peopleApplicable) prev -= 1;
+      return withStep(state, prev);
+    }
     case "GOTO":
       // Only backwards jumps via the stepper; forward still goes through validation.
+      if (STEP_IDS[action.stepIndex] === "people" && !peopleApplicable) return state;
       return action.stepIndex < state.stepIndex ? withStep(state, action.stepIndex) : state;
     case "SET_FILES":
       // New exports invalidate the previous scan (Next stays disabled until
       // the new scan arrives; a failed scan never re-enables it) and any
       // candidates fetched for the previous file set.
-      return { ...state, ...buildReset(state), files: action.files, scan: null, candidates: null };
+      return { ...state, ...buildReset(state), ...peopleInvalidation(), files: action.files, scan: null, candidates: null };
     case "SET_SCAN":
       return { ...state, scan: action.scan };
     case "SET_STEAM_TEXT":
       return { ...state, steamText: action.text };
     case "SET_YEAR":
-      return { ...state, ...buildReset(state), year: action.year, candidates: null };
+      return { ...state, ...buildReset(state), ...peopleInvalidation(), year: action.year, candidates: null };
     case "SET_TIMEZONE":
-      return { ...state, ...buildReset(state), timezone: action.timezone, candidates: null };
+      return { ...state, ...buildReset(state), ...peopleInvalidation(), timezone: action.timezone, candidates: null };
     case "SET_LANGUAGE":
       return { ...state, ...buildReset(state), language: action.language };
     case "SET_CANDIDATES":
       return { ...state, candidates: action.candidates };
     case "TOGGLE_WHATSAPP_ME":
-      return { ...state, ...buildReset(state), skipMe: false, meWhatsapp: toggle(state.meWhatsapp, action.name) };
+      return { ...state, ...buildReset(state), ...peopleInvalidation(), skipMe: false, meWhatsapp: toggle(state.meWhatsapp, action.name) };
     case "TOGGLE_INSTAGRAM_ME":
-      return { ...state, ...buildReset(state), skipMe: false, meInstagram: toggle(state.meInstagram, action.name) };
+      return { ...state, ...buildReset(state), ...peopleInvalidation(), skipMe: false, meInstagram: toggle(state.meInstagram, action.name) };
     case "SET_REDDIT_ME":
+      // Reddit identity does not affect the WhatsApp/Instagram people lists.
       return { ...state, ...buildReset(state), skipMe: false, meReddit: action.name };
     case "SKIP_ME":
-      return { ...state, ...buildReset(state), skipMe: true, meWhatsapp: [], meInstagram: [], meReddit: "" };
+      return { ...state, ...buildReset(state), ...peopleInvalidation(), skipMe: true, meWhatsapp: [], meInstagram: [], meReddit: "" };
+    case "SET_PEOPLE_CANDIDATES":
+      return { ...state, peopleCandidates: action.candidates, peopleLinks: prunePeopleLinks(state.peopleLinks, action.candidates) };
+    case "TOGGLE_PEOPLE_LINK": {
+      const { whatsapp, folder } = action.link;
+      const exists = state.peopleLinks.some((l) => l.whatsapp === whatsapp && l.folder === folder);
+      // One Instagram thread belongs to at most one WhatsApp contact.
+      const rest = state.peopleLinks.filter((l) => l.folder !== folder);
+      return {
+        ...state,
+        ...buildReset(state),
+        peopleLinks: exists ? rest : [...rest, action.link],
+      };
+    }
+    case "REMOVE_PEOPLE_LINK":
+      return {
+        ...state,
+        ...buildReset(state),
+        peopleLinks: state.peopleLinks.filter((l) => !(l.whatsapp === action.whatsapp && l.folder === action.folder)),
+      };
+    case "CLEAR_PEOPLE":
+      return { ...state, ...buildReset(state), peopleLinks: [] };
     case "SET_ANONYMIZE":
       return { ...state, ...buildReset(state), anonymize: action.anonymize };
     case "RUNTIME_PROGRESS":

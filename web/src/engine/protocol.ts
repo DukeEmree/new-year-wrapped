@@ -2,12 +2,13 @@
 // engine/worker.ts (Pyodide worker). Every request carries an id so
 // concurrent calls and their progress events can be routed.
 
-import type { BuildConfig, BuildWarning, Candidates, Progress, ScanResult } from "./types";
+import type { BuildConfig, BuildWarning, Candidates, PeopleCandidates, Progress, ScanResult } from "./types";
 
 export type WorkerRequest =
   | { type: "init"; id: number; indexURL: string; wrappedZipURL: string }
   | { type: "addFiles"; id: number; files: File[] }
   | { type: "candidates"; id: number; cfg: { year: number; timezone: string } }
+  | { type: "peopleCandidates"; id: number; cfg: Pick<BuildConfig, "year" | "timezone" | "me"> }
   | { type: "build"; id: number; cfg: BuildConfig }
   | { type: "reset"; id: number };
 
@@ -15,6 +16,7 @@ export type WorkerResponse =
   | { type: "ready"; id: number }
   | { type: "scan-result"; id: number; scan: ScanResult }
   | { type: "candidates-result"; id: number; candidates: Candidates }
+  | { type: "people-candidates-result"; id: number; candidates: PeopleCandidates }
   | {
       type: "build-result";
       id: number;

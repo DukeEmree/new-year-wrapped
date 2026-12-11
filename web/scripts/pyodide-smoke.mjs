@@ -113,6 +113,20 @@ pyodide.FS.mkdirTree("/out");
 
 const scan = JSON.parse(web.scan("/data"));
 const candidates = JSON.parse(web.candidates("/data", JSON.stringify({ year: 2026, timezone: "UTC" })));
+const peopleCandidates = JSON.parse(
+  web.people_candidates(
+    "/data",
+    JSON.stringify({
+      year: 2026,
+      timezone: "UTC",
+      me: {
+        whatsapp: candidates.whatsapp?.[0] ? [candidates.whatsapp[0]] : [],
+        instagram: candidates.instagram?.[0] ? [candidates.instagram[0]] : [],
+        reddit: "",
+      },
+    }),
+  ),
+);
 const cfg = {
   year: 2026,
   timezone: "UTC",
@@ -124,6 +138,17 @@ const cfg = {
     reddit: candidates.reddit?.[0] ?? "",
   },
 };
+// Link the top direct chats from both platforms (same fixture person) so the
+// smoke build also exercises the people merge under Pyodide.
+if (peopleCandidates.whatsapp?.[0] && peopleCandidates.instagram?.[0]) {
+  cfg.people = [
+    {
+      whatsapp: peopleCandidates.whatsapp[0].name,
+      instagram: peopleCandidates.instagram[0].others,
+      instagram_threads: [peopleCandidates.instagram[0].folder],
+    },
+  ];
+}
 const progressStages = [];
 const built = JSON.parse(
   web.build("/data", JSON.stringify(cfg), "/out", (stage, fraction) => {
@@ -194,6 +219,11 @@ const summary = {
     Object.entries(scan).map(([platform, info]) => [platform, { status: info.status, detailKeys: Object.keys(info.detail).length }]),
   ),
   candidates: Object.fromEntries(Object.entries(candidates).map(([k, v]) => [k, v.length])),
+  peopleCandidates: Object.fromEntries(Object.entries(peopleCandidates).map(([k, v]) => [k, v.length])),
+  peopleMerged:
+    built.stats?.overall?.top_people?.some(
+      (row) => row.platforms?.whatsapp > 0 && row.platforms?.instagram > 0,
+    ) ?? false,
   build: {
     sections,
     warnings: built.warnings.length,
@@ -211,7 +241,18 @@ console.log(JSON.stringify(summary));
 const ready = Object.values(scan).filter((p) => p.status === "ready").length;
 const allSections =
   sections.whatsapp && sections.instagram && sections.reddit && (sections.youtube || sections.google) && sections.steam && !sections.github;
-if (!importsOk || ready < 5 || candidates.whatsapp.length < 1 || !allSections || !mediaOk || !stickersListed || !schemaOk) {
+if (
+  !importsOk ||
+  ready < 5 ||
+  candidates.whatsapp.length < 1 ||
+  peopleCandidates.whatsapp.length < 1 ||
+  peopleCandidates.instagram.length < 1 ||
+  !summary.peopleMerged ||
+  !allSections ||
+  !mediaOk ||
+  !stickersListed ||
+  !schemaOk
+) {
   console.error("[pyodide-smoke] unexpected counts in summary above");
   process.exit(1);
 }

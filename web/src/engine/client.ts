@@ -4,10 +4,10 @@
 //
 // URLs for the self-hosted runtime are resolved against the page URL from
 // Vite's BASE_URL, so the site works when served under a subpath such as
-// /wrapped/ on GitHub Pages (vite.config.ts currently uses base "./").
+// /new-year-wrapped/ on GitHub Pages (vite.config.ts currently uses base "./").
 
 import type { WorkerRequest, WorkerResponse } from "./protocol";
-import type { BuildConfig, BuildResult, Candidates, Engine, Progress, ScanResult } from "./types";
+import type { BuildConfig, BuildResult, Candidates, Engine, PeopleCandidates, Progress, ScanResult } from "./types";
 import { normalizeBuildWarnings } from "./warnings";
 
 type Pending<T> = {
@@ -130,6 +130,16 @@ class BrowserEngine implements Engine {
       type: "candidates",
       id,
       cfg: { year: cfg.year, timezone: cfg.timezone },
+    }));
+    return res.candidates;
+  }
+
+  async peopleCandidates(cfg: Pick<BuildConfig, "year" | "timezone" | "me">): Promise<PeopleCandidates> {
+    await this.init();
+    const res = await this.call<Extract<WorkerResponse, { type: "people-candidates-result" }>>((id) => ({
+      type: "peopleCandidates",
+      id,
+      cfg: { year: cfg.year, timezone: cfg.timezone, me: cfg.me },
     }));
     return res.candidates;
   }

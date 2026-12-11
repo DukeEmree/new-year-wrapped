@@ -234,6 +234,7 @@ export const tr: Dictionary = {
   stepYear: "Yıl ve saat dilimi",
   stepLanguage: "Slayt dili",
   stepWho: "Kimsin?",
+  stepPeople: "Aynı kişi mi?",
   stepPrivacy: "Gizlilik",
   stepBuild: "Oluştur",
   back: "Geri",
@@ -296,6 +297,20 @@ export const tr: Dictionary = {
   whoLoading: "Dışa aktarımlarda adların aranıyor…",
   whoError: "Adların bulunamadı.",
   whoSelected: "{n} seçildi",
+
+  peopleBody:
+    "Aynı arkadaşın WhatsApp'ta ve Instagram'da farklı adlarla geçiyorsa, onları burada bağla; böylece genel “en çok mesajlaştığın kişiler” slaytında tek kişi olarak sayılırlar. Bu adım isteğe bağlıdır.",
+  peoplePrivacyNote: "Adlar bu cihazda kalır ve gizli tutma açıkken baş harflere dönüşür.",
+  peopleWhatsApp: "WhatsApp kişiler",
+  peopleInstagram: "Instagram konuşmaları",
+  peoplePickWhatsApp: "Önce bir WhatsApp kişisini seç, sonra aynı kişi olan Instagram konuşmalarını işaretle.",
+  peopleLoading: "Kişilerin dışa aktarımlarda aranıyor…",
+  peopleError: "Kişilerin bulunamadı.",
+  peopleEmpty: "Bu platformda bire bir sohbet bulunamadı.",
+  peopleMessages: "{n} mesaj",
+  peopleLinkedTitle: "Bağlanan çiftler",
+  peopleRemoveLink: "{whatsapp} ile {instagram} arasındaki bağı kaldır",
+  peopleSkip: "Atla",
 
   privacyToggle: "Kişi adlarını gizle",
   privacyStepBody:

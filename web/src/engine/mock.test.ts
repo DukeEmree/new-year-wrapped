@@ -60,6 +60,28 @@ describe("mock engine", () => {
     expect(c.reddit).toEqual([]);
   });
 
+  test("peopleCandidates returns fake direct chats filtered by detected platforms", async () => {
+    const engine = fastEngine();
+    await engine.addFiles([new File(["x"], "WhatsApp Chat.zip")]);
+    const onlyWa = await engine.peopleCandidates({
+      year: 2025,
+      timezone: "Europe/Istanbul",
+      me: { whatsapp: ["Alex Sample"], instagram: [], reddit: "" },
+    });
+    expect(onlyWa.whatsapp).toEqual([{ name: "Sam Sample", count: 7 }]);
+    expect(onlyWa.instagram).toEqual([]);
+
+    await engine.addFiles([new File(["x"], "instagram-export.zip")]);
+    const both = await engine.peopleCandidates({
+      year: 2025,
+      timezone: "Europe/Istanbul",
+      me: { whatsapp: ["Alex Sample"], instagram: [], reddit: "" },
+    });
+    expect(both.instagram).toEqual([
+      { folder: "sam_sample_111", title: "Sam Sample", others: ["Sam Sample"], count: 3 },
+    ]);
+  });
+
   test("build walks stages and returns demo stats (year applied) + sticker blob", async () => {
     const engine = fastEngine();
     await engine.addFiles([new File(["x"], "WhatsApp Chat.zip")]);

@@ -29,13 +29,31 @@ export type Candidates = {
   reddit: string[];
 };
 
-/** Equivalent of config.yaml for the browser build (no `people`, no `github` in v1). */
+/**
+ * 1:1 chats for the same-person linking step: WhatsApp direct contacts and
+ * Instagram DM threads for the target year, with message counts. Real
+ * names: shown to the local user only, never logged or sent anywhere.
+ */
+export type PeopleCandidates = {
+  whatsapp: { name: string; count: number }[];
+  instagram: { folder: string; title: string; others: string[]; count: number }[];
+};
+
+/** One same-person link (same shape as a config.yaml `people:` entry). */
+export type PeopleEntry = {
+  whatsapp?: string;
+  instagram?: string[];
+  instagram_threads?: string[];
+};
+
+/** Equivalent of config.yaml for the browser build (no `github`; saved builds without `people` stay valid). */
 export type BuildConfig = {
   year: number;
   timezone: string; // IANA name
   language: "en" | "tr" | "auto";
   anonymize_contacts: boolean;
   me: { whatsapp: string[]; instagram: string[]; reddit: string };
+  people?: PeopleEntry[];
 };
 
 export type Progress = {
@@ -70,6 +88,7 @@ export interface Engine {
   /** Register user files (zips, txt). May be called repeatedly; returns the cumulative scan. */
   addFiles(files: File[], onProgress?: (p: Progress) => void): Promise<ScanResult>;
   candidates(cfg: Pick<BuildConfig, "year" | "timezone">): Promise<Candidates>;
+  peopleCandidates(cfg: Pick<BuildConfig, "year" | "timezone" | "me">): Promise<PeopleCandidates>;
   build(cfg: BuildConfig, onProgress?: (p: Progress) => void): Promise<BuildResult>;
   /**
    * Drop every uploaded file and all in-memory file state, so the engine

@@ -42,7 +42,7 @@ test.describe("browser builder (en)", () => {
     await expect(page.getByText("Browser builder ready.")).toBeVisible({ timeout: 120_000 });
     await expect(page.getByText("Ready", { exact: true })).toHaveCount(5, { timeout: 180_000 });
 
-    await completeWizardToPlay(page);
+    await completeWizardToPlay(page, { linkSamePerson: true });
     await expect(page).toHaveURL(/#\/play/);
     await expect(page.getByText(`${FIXTURE_YEAR}`, { exact: false }).first()).toBeVisible();
 
@@ -88,6 +88,13 @@ test.describe("browser builder (en)", () => {
     for (const name of ["Sam Sample", "Jamie Example", "Alex Example", "Taylor Sample", "Sample Team", "SampleCats", "SampleBooks", "alex_example"]) {
       expect(statsText, `anonymized stats must not contain ${name}`).not.toContain(name);
     }
+    // The linked same-person pair merges into one anonymized overall row:
+    // Sam Sample's 7 WhatsApp + 3 Instagram messages counted together.
+    const topPeople = (stats.overall as { top_people: { name: string; total: number; platforms: Record<string, number> }[] })
+      .top_people;
+    expect(topPeople).toContainEqual(
+      expect.objectContaining({ name: "S.", total: 10, platforms: { whatsapp: 7, instagram: 3 } }),
+    );
 
     // Download all slides as ZIP (exercises every slide incl. blob-sticker media).
     const zipDownloadPromise = page.waitForEvent("download", { timeout: 600_000 });

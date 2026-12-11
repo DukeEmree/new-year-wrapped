@@ -5,7 +5,7 @@
  * plus a generated sticker blob. Timing is injectable so tests stay fast.
  */
 import { loadStats, type Stats } from "../stats";
-import type { BuildConfig, BuildResult, Candidates, Engine, Platform, Progress, ScanResult } from "./types";
+import type { BuildConfig, BuildResult, Candidates, Engine, PeopleCandidates, Platform, Progress, ScanResult } from "./types";
 
 export type MockEngineOptions = {
   /** Total simulated runtime-load time for init(), ms. Default 2000. */
@@ -39,6 +39,11 @@ const FAKE_CANDIDATES: Candidates = {
   whatsapp: ["Alex Sample", "Sam Sample"],
   instagram: ["alex.sample"],
   reddit: ["u/alex-sample"],
+};
+
+const FAKE_PEOPLE_CANDIDATES: PeopleCandidates = {
+  whatsapp: [{ name: "Sam Sample", count: 7 }],
+  instagram: [{ folder: "sam_sample_111", title: "Sam Sample", others: ["Sam Sample"], count: 3 }],
 };
 
 export function createMockEngine(opts: MockEngineOptions = {}): Engine {
@@ -108,6 +113,17 @@ export function createMockEngine(opts: MockEngineOptions = {}): Engine {
         whatsapp: present("whatsapp") ? [...FAKE_CANDIDATES.whatsapp] : [],
         instagram: present("instagram") ? [...FAKE_CANDIDATES.instagram] : [],
         reddit: present("reddit") ? [...FAKE_CANDIDATES.reddit] : [],
+      };
+    },
+
+    async peopleCandidates(_cfg): Promise<PeopleCandidates> {
+      const s = scan();
+      const present = (p: Platform) => files.length === 0 || s.platforms[p].status !== "missing";
+      return {
+        whatsapp: present("whatsapp") ? FAKE_PEOPLE_CANDIDATES.whatsapp.map((c) => ({ ...c })) : [],
+        instagram: present("instagram")
+          ? FAKE_PEOPLE_CANDIDATES.instagram.map((c) => ({ ...c, others: [...c.others] }))
+          : [],
       };
     },
 

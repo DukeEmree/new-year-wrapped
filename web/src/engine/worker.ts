@@ -12,7 +12,7 @@ import { BlobReader, BlobWriter, TextReader, ZipReader, ZipWriter, type Entry } 
 
 import { mountIdentityKey, planFiles, wrapMountFile, type LayoutOp, type LayoutPlan } from "./layout";
 import type { WorkerRequest, WorkerResponse } from "./protocol";
-import type { BuildConfig, Candidates, Platform, Progress, ScanResult } from "./types";
+import type { BuildConfig, Candidates, PeopleCandidates, Platform, Progress, ScanResult } from "./types";
 import { normalizeBuildWarnings } from "./warnings";
 
 interface WorkerScopeLike {
@@ -42,10 +42,11 @@ const PLATFORM_KEYS: Platform[] = ["whatsapp", "instagram", "reddit", "google", 
 const EMOJI_WHEEL = "emoji-2.16.0-py3-none-any.whl";
 
 let pyodide: PyodideLike | null = null;
-// The wrapped.web module proxy (scan/candidates/build, JSON strings).
+// The wrapped.web module proxy (scan/candidates/people_candidates/build, JSON strings).
 let webModule: {
   scan(dataDir: string): string;
   candidates(dataDir: string, cfgJson: string): string;
+  people_candidates(dataDir: string, cfgJson: string): string;
   build(
     dataDir: string,
     cfgJson: string,
@@ -310,6 +311,22 @@ async function handleMessage(msg: WorkerRequest): Promise<void> {
             whatsapp: parsed.whatsapp ?? [],
             instagram: parsed.instagram ?? [],
             reddit: parsed.reddit ?? [],
+          },
+        });
+        return;
+      }
+      case "peopleCandidates": {
+        await initRuntime(id);
+        if (!webModule) throw new Error("wrapped.web is not loaded");
+        const parsed = JSON.parse(
+          webModule.people_candidates("/data", JSON.stringify(msg.cfg)),
+        ) as Partial<PeopleCandidates>;
+        send({
+          type: "people-candidates-result",
+          id,
+          candidates: {
+            whatsapp: parsed.whatsapp ?? [],
+            instagram: parsed.instagram ?? [],
           },
         });
         return;

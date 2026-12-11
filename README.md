@@ -21,7 +21,7 @@ Everything runs on your own machine. Nothing is uploaded.
 
 ## Use it in your browser
 
-No install needed: open **[dukeemree.github.io/wrapped](https://dukeemree.github.io/wrapped/)**, watch the synthetic demo or choose **Create your own**, and drop in your export ZIPs — a short wizard (files → year & timezone → slide language → “Who are you?” → privacy) builds your Wrapped entirely on your device.
+No install needed: open **[dukeemree.github.io/new-year-wrapped](https://dukeemree.github.io/new-year-wrapped/)**, watch the synthetic demo or choose **Create your own**, and drop in your export ZIPs — a short wizard (files → year & timezone → slide language → “Who are you?” → privacy) builds your Wrapped entirely on your device.
 
 - **Works in the browser:** WhatsApp (including stickers & GIF detection), Instagram, Reddit, Google Takeout (YouTube history, Search, Play Store, and Google Photos sidecars), and Steam (upload the `.txt` or paste your purchase history). All three themes, single-PNG and all-slides ZIP downloads, a `stats.json` download, and beat-synced film MP4 export (desktop Chrome/Edge; draft 540p or full 1080p, with the built-in default track, your own song at its detected tempo, or silence) are included. Keep the finished build in `IndexedDB` across visits, or delete it anytime with **Delete my data**.
 - **CLI only for now:** the GitHub platform. The local CLI (`bun run stats`, `bun run demo`, `bun run film`, …) works exactly as before.

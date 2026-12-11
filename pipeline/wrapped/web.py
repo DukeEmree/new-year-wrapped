@@ -10,6 +10,10 @@ them through Pyodide without proxies:
 - ``candidates(data_dir, cfg_json)`` -> JSON ``{"whatsapp": [...],
   "instagram": [...], "reddit": [...]}`` of candidate ``me`` names, reusing
   the same helpers the CLI ``--show-candidates`` path uses.
+- ``people_candidates(data_dir, cfg_json)`` -> JSON ``{"whatsapp":
+  [{"name", "count"}], "instagram": [{"folder", "title", "others",
+  "count"}]}`` of 1:1 chats for the target year (real names, local page
+  only — never logged), used by the wizard's same-person linking step.
 - ``build(data_dir, cfg_json, out_dir, progress=None)`` -> JSON
   ``{"stats": {...}, "warnings": [...], "media": ["media/stickers/x.webp"]}``
   running the shared build (``wrapped.build_core``) minus GitHub; media files
@@ -19,9 +23,11 @@ them through Pyodide without proxies:
 
 ``cfg_json`` is the ``BuildConfig`` JSON shape from ``web/src/engine/types.ts``
 (``candidates`` also tolerates the ``Pick<BuildConfig, "year"|"timezone">``
-subset its Engine caller passes). Defaults mirror
-``wrapped.config.load_config``; ``people`` is always ``[]`` and
-``me.github`` always ``[]`` (no people-merge / GitHub in the browser v1).
+subset its Engine caller passes, and ``people_candidates`` the
+``"year"|"timezone"|"me"`` subset). Defaults mirror
+``wrapped.config.load_config``; ``people`` is validated defensively and
+passed through to the shared build (malformed entries are ignored), and
+``me.github`` is always ``[]`` (no GitHub in the browser).
 
 Importing this module needs no selectolax, imagehash or scipy, and never
 imports ``wrapped.github.build``.
@@ -30,15 +36,19 @@ imports ``wrapped.github.build``.
 import json
 import re
 import shutil
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from wrapped.build_core import build_core
 from wrapped.doctor import _platforms_status
+from wrapped.instagram.build import _parse_dm_dir
 from wrapped.instagram.build import candidates as _instagram_candidates
 from wrapped.reddit.build import candidates as _reddit_candidates
 from wrapped.whatsapp.build import candidates as _whatsapp_candidates
+from wrapped.whatsapp.build import display_name, load_chats
+from wrapped.whatsapp.chat_parser import clean_name
 
 _WEB_PLATFORMS = ("whatsapp", "instagram", "reddit", "google", "steam")
 
@@ -153,6 +163,40 @@ def _name_list(value) -> list[str]:
     return [str(v) for v in value if v and str(v).strip()]
 
 
+def _clean_people(value) -> list[dict]:
+    """Validate BuildConfig ``people`` defensively (same shape as config.yaml
+    ``people:``); malformed entries are dropped, never raised on."""
+    if not isinstance(value, list):
+        return []
+
+    def names(entry: dict, key: str) -> list[str]:
+        v = entry.get(key)
+        if isinstance(v, str):
+            return [v.strip()] if v.strip() else []
+        if isinstance(v, (list, tuple, set)):
+            return [str(x).strip() for x in v if x is not None and str(x).strip()]
+        return []
+
+    out: list[dict] = []
+    for entry in value:
+        if not isinstance(entry, dict):
+            continue
+        whatsapp = names(entry, "whatsapp")
+        instagram = names(entry, "instagram")
+        threads = names(entry, "instagram_threads")
+        if not whatsapp and not instagram and not threads:
+            continue
+        person: dict = {}
+        if whatsapp:
+            person["whatsapp"] = whatsapp[0]
+        if instagram:
+            person["instagram"] = instagram
+        if threads:
+            person["instagram_threads"] = threads
+        out.append(person)
+    return out
+
+
 def _config_from_json(cfg_json) -> dict:
     """BuildConfig JSON (or an already-decoded dict) -> builder cfg dict."""
     if isinstance(cfg_json, (str, bytes, bytearray)):
@@ -185,7 +229,7 @@ def _config_from_json(cfg_json) -> dict:
             "reddit": reddit,
             "github": [],
         },
-        "people": [],
+        "people": _clean_people(parsed.get("people")),
     }
 
 
@@ -211,6 +255,61 @@ def candidates(data_dir: str, cfg_json: str) -> str:
         "reddit": _reddit_candidates(root / "reddit", int(cfg["year"]), tz),
     }
     return json.dumps(result, ensure_ascii=False)
+
+
+_PEOPLE_CANDIDATES_LIMIT = 30
+
+
+def people_candidates(data_dir: str, cfg_json: str) -> str:
+    """JSON {"whatsapp": [{"name", "count"}], "instagram": [{"folder",
+    "title", "others", "count"}]}: 1:1 chats for the target year, sorted by
+    message count descending (capped). Mirrors how ``build_whatsapp`` /
+    ``_dms`` classify direct chats and name the other side, reusing their
+    parsers; ``me`` comes from cfg. Real names return to the local page
+    only and are never logged."""
+    cfg = _config_from_json(cfg_json)
+    tz = ZoneInfo(cfg["timezone"])
+    year = int(cfg["year"])
+    root = Path(data_dir)
+
+    me_wa = {clean_name(n) for n in cfg["me"]["whatsapp"] if n}
+    direct_wa: Counter = Counter()
+    for chat in load_chats(root / "whatsapp" / "chats"):
+        msgs = [m for m in chat.parsed.messages if m.ts.year == year]
+        others = chat.parsed.senders - me_wa if me_wa else chat.parsed.senders
+        is_group = chat.parsed.group_hint or len(others) >= (2 if me_wa else 3)
+        if not is_group and msgs:
+            name = display_name(next(iter(others))) if len(others) == 1 else display_name(chat.title)
+            direct_wa[name] += len(msgs)
+    whatsapp = [
+        {"name": name, "count": n}
+        for name, n in sorted(direct_wa.items(), key=lambda kv: (-kv[1], kv[0]))[:_PEOPLE_CANDIDATES_LIMIT]
+    ]
+
+    me_ig = {n.strip() for n in cfg["me"]["instagram"] if n and n.strip()}
+    instagram: list[dict] = []
+    inbox = root / "instagram" / "export" / "your_instagram_activity" / "messages" / "inbox"
+    if inbox.is_dir():
+        warnings: list[str] = []
+        for chat_dir in sorted(inbox.iterdir()):
+            if not chat_dir.is_dir():
+                continue
+            chat = _parse_dm_dir(chat_dir, tz, warnings)
+            msgs = [m for m in chat.messages if m.ts.year == year]
+            others = chat.senders - me_ig if me_ig else chat.senders
+            is_group = chat.group_hint or len(others) >= (2 if me_ig else 3)
+            if not is_group and msgs:
+                instagram.append({
+                    "folder": chat.folder,
+                    "title": chat.title,
+                    "others": sorted(others),
+                    "count": len(msgs),
+                })
+    instagram.sort(key=lambda c: (-c["count"], c["folder"]))
+    return json.dumps(
+        {"whatsapp": whatsapp, "instagram": instagram[:_PEOPLE_CANDIDATES_LIMIT]},
+        ensure_ascii=False,
+    )
 
 
 def build(data_dir: str, cfg_json: str, out_dir: str,
