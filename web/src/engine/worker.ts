@@ -13,6 +13,7 @@ import { BlobReader, BlobWriter, TextReader, ZipReader, ZipWriter, type Entry } 
 import { mountIdentityKey, planFiles, wrapMountFile, type LayoutOp, type LayoutPlan } from "./layout";
 import type { WorkerRequest, WorkerResponse } from "./protocol";
 import type { BuildConfig, Candidates, Platform, Progress, ScanResult } from "./types";
+import { normalizeBuildWarnings } from "./warnings";
 
 interface WorkerScopeLike {
   postMessage(message: WorkerResponse): void;
@@ -259,14 +260,14 @@ async function buildNow(id: number, cfg: BuildConfig): Promise<WorkerResponse> {
   const raw = webModule.build("/data", JSON.stringify(cfg), "/out", (stage, fraction) => {
     progress(id, normalizeStage(stage), fraction);
   });
-  const parsed = JSON.parse(raw) as { stats: unknown; warnings?: string[]; media?: string[] };
+  const parsed = JSON.parse(raw) as { stats: unknown; warnings?: unknown; media?: string[] };
   const media: Record<string, Uint8Array> = {};
   for (const relPath of parsed.media ?? []) {
     const bytes = pyodide.FS.readFile(`/out/${relPath}`);
     media[relPath] = new Uint8Array(bytes);
   }
   progress(id, "done", 1);
-  return { type: "build-result", id, stats: parsed.stats, warnings: parsed.warnings ?? [], media };
+  return { type: "build-result", id, stats: parsed.stats, warnings: normalizeBuildWarnings(parsed.warnings), media };
 }
 
 // FIFO queue: a build must never run concurrently with a pending addFiles

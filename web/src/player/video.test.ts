@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { SLIDES } from "../slides/registry";
-import { BPM, FAST, FILM, filmDuration, withBpm } from "../film/config";
+import { BPM, FAST, FILM, TEASER, filmDuration, withBpm } from "../film/config";
+import { Film } from "../film/Film";
+import { TeaserFilm } from "../film/Teaser";
 import {
   computeFilmPlan,
   detectVideoOutput,
@@ -10,8 +12,11 @@ import {
   musicTrimFramesForFirstBeat,
   parseDefaultTrack,
   renderFilmVideo,
+  renderSlideVideo,
+  slideVideoFilename,
   type CanRenderFn,
   type RenderFilmFn,
+  type RenderSlideVideoFn,
 } from "./video";
 import { encodePcm16Wav, encodeTrimmedWav } from "./userMusic";
 
@@ -153,6 +158,28 @@ describe("filmFilename / computeFilmPlan", () => {
     expect(plan120.profile.bpm).toBe(120);
     expect(BPM).toBe(120);
     expect(FILM.bpm).toBe(120);
+  });
+
+  test("teaser plan duration is TEASER.frames + filmDuration(ids, profile, true, false) (teaserFilmMetadata)", () => {
+    const stats = demoLikeStats();
+    for (const profileId of ["normal", "fast"] as const) {
+      const ids = SLIDES.filter((s) => s.available(stats) && s.shows("notifications")).map((s) => s.id);
+      const plan = computeFilmPlan(stats, "notifications", profileId, 120, true);
+      const profile = withBpm(profileId === "fast" ? FAST : FILM, 120);
+      expect(plan.durationInFrames).toBe(TEASER.frames + filmDuration(ids, profile, true, false));
+      expect(plan.durationSec).toBe(plan.durationInFrames / 30);
+      expect(plan.teaser).toBe(true);
+      // The non-teaser plan keeps its intro bookend (no teaser field).
+      expect(computeFilmPlan(stats, "notifications", profileId, 120).teaser).toBeUndefined();
+    }
+    // TEASER.frames is 84 (2.8s at 30fps) — the CLI teaser intro length.
+    expect(TEASER.frames).toBe(84);
+  });
+
+  test("teaser filename shapes", () => {
+    expect(filmFilename("notifications", "normal", false, "mp4", true)).toBe("wrapped-notifications-film-teaser.mp4");
+    expect(filmFilename("notifications", "fast", true, "webm", true)).toBe("wrapped-notifications-film-teaser-fast-draft.webm");
+    expect(filmFilename("notifications", "fast", true, "mp4")).toBe("wrapped-notifications-film-fast-draft.mp4");
   });
 });
 
@@ -314,6 +341,143 @@ describe("renderFilmVideo (injected renderer)", () => {
     expect(args.inputProps.music).toBe(false);
     expect(args.audioCodec).toBeNull();
     expect(args.scale).toBe(1);
+  });
+
+  test("teaser renders TeaserFilm with teaser duration and CLI-style id", async () => {
+    let seen: Parameters<RenderFilmFn>[0] | null = null;
+    const renderer: RenderFilmFn = async (args) => {
+      seen = args;
+      return { getBlob: async () => new Blob(["v"]) };
+    };
+    await renderFilmVideo({
+      stats: demoLikeStats(),
+      world: "notifications",
+      profile: "fast",
+      teaser: true,
+      draft: true,
+      bpm: 120,
+      hasAudio: true,
+      musicSrc: "blob:episode-1",
+      pick: { container: "mp4", videoCodec: "h264", audioCodec: "aac", extension: "mp4" },
+      renderer,
+    });
+    const args = seen as unknown as Parameters<RenderFilmFn>[0];
+    expect(args.composition.component).toBe(TeaserFilm);
+    expect(args.composition.id).toBe("notifications-film-teaser-fast");
+    const ids = SLIDES.filter((s) => s.available(demoLikeStats()) && s.shows("notifications")).map((s) => s.id);
+    expect(args.composition.durationInFrames).toBe(TEASER.frames + filmDuration(ids, withBpm(FAST, 120), true, false));
+    expect(args.inputProps.music).toBe(true);
+    expect(args.inputProps.musicSrc).toBe("blob:episode-1");
+  });
+
+  test("teaser with no film music still gets an audio track for the sfx", async () => {
+    let seen: Parameters<RenderFilmFn>[0] | null = null;
+    const renderer: RenderFilmFn = async (args) => {
+      seen = args;
+      return { getBlob: async () => new Blob(["v"]) };
+    };
+    const canRender: CanRenderFn = async (args) => ({ canRender: true, resolvedAudioCodec: args.audioCodec });
+    const result = await renderFilmVideo({
+      stats: demoLikeStats(),
+      world: "notifications",
+      profile: "normal",
+      teaser: true,
+      draft: true,
+      bpm: BPM,
+      hasAudio: false,
+      // Silent probe from before the teaser toggle was switched on.
+      pick: { container: "mp4", videoCodec: "h264", audioCodec: null, extension: "mp4" },
+      canRender,
+      renderer,
+    });
+    const args = seen as unknown as Parameters<RenderFilmFn>[0];
+    expect(args.composition.component).toBe(TeaserFilm);
+    // Film music stays off; only the teaser sfx need the audio track.
+    expect(args.inputProps.music).toBe(false);
+    expect(args.audioCodec).toBe("aac");
+    expect(result.pick.audioCodec).toBe("aac");
+  });
+
+  test("without teaser the Film component and duration are unchanged", async () => {
+    let seen: Parameters<RenderFilmFn>[0] | null = null;
+    const renderer: RenderFilmFn = async (args) => {
+      seen = args;
+      return { getBlob: async () => new Blob(["v"]) };
+    };
+    await renderFilmVideo({
+      stats: demoLikeStats(),
+      world: "wrapped",
+      profile: "normal",
+      draft: false,
+      bpm: BPM,
+      hasAudio: false,
+      pick: { container: "mp4", videoCodec: "h264", audioCodec: null, extension: "mp4" },
+      renderer,
+    });
+    const args = seen as unknown as Parameters<RenderFilmFn>[0];
+    expect(args.composition.component).toBe(Film);
+    expect(args.composition.id).toBe("wrapped-film");
+  });
+});
+
+describe("renderSlideVideo (injected renderer)", () => {
+  test("filename shape matches the PNG naming with the effective extension", () => {
+    expect(slideVideoFilename("notifications", 7, "wa-media", "mp4")).toBe("wrapped-notifications-07-wa-media.mp4");
+    expect(slideVideoFilename("wrapped", 1, "opening", "webm")).toBe("wrapped-wrapped-01-opening.webm");
+  });
+
+  test("renders the slide silently at 1080x1920 full duration with PNG props", async () => {
+    let seen: Parameters<RenderSlideVideoFn>[0] | null = null;
+    const progress: number[] = [];
+    const renderer: RenderSlideVideoFn = async (args) => {
+      seen = args;
+      args.onProgress?.({ progress: 0.25 });
+      return { getBlob: async () => new Blob(["slide-video"], { type: "video/mp4" }) };
+    };
+    const slide = SLIDES.find((s) => s.id === "opening")!;
+    const stats = demoLikeStats();
+    const { blob, pick } = await renderSlideVideo({
+      stats,
+      world: "passport",
+      slide,
+      pick: { container: "mp4", videoCodec: "h264", audioCodec: "aac", extension: "mp4" },
+      onProgress: (p) => progress.push(p),
+      renderer,
+    });
+    expect(blob.type).toBe("video/mp4");
+    expect(progress).toEqual([0.25]);
+    const args = seen as unknown as Parameters<RenderSlideVideoFn>[0];
+    expect(args.composition.component).toBe(slide.Component);
+    expect(args.composition.id).toBe(slide.id);
+    expect(args.composition.width).toBe(1080);
+    expect(args.composition.height).toBe(1920);
+    expect(args.composition.fps).toBe(30);
+    expect(args.composition.durationInFrames).toBe(slide.durationInFrames);
+    expect(args.scale).toBe(1);
+    // Silent even though the passed pick carried an audio codec.
+    expect(args.audioCodec).toBeNull();
+    expect(args.inputProps).toEqual({ stats, world: "passport" });
+    expect(pick.container).toBe("mp4");
+  });
+
+  test("probes a silent output when no pick is passed", async () => {
+    const canRender: CanRenderFn = async (args) => ({
+      canRender: args.container === "webm" && args.audioCodec === null,
+      resolvedAudioCodec: args.audioCodec,
+    });
+    const renderer: RenderSlideVideoFn = async () => ({ getBlob: async () => new Blob(["v"], { type: "video/webm" }) });
+    const slide = SLIDES.find((s) => s.id === "opening")!;
+    const { pick } = await renderSlideVideo({ stats: demoLikeStats(), world: "notifications", slide, renderer, canRender });
+    expect(pick).toEqual({ container: "webm", videoCodec: "vp9", audioCodec: null, extension: "webm" });
+    expect(slideVideoFilename("notifications", 1, slide.id, pick.extension)).toContain(".webm");
+  });
+
+  test("throws when no silent output can encode", async () => {
+    const renderer: RenderSlideVideoFn = async () => ({ getBlob: async () => new Blob(["v"]) });
+    const slide = SLIDES.find((s) => s.id === "opening")!;
+    await expect(
+      renderSlideVideo({ stats: demoLikeStats(), world: "notifications", slide, renderer, canRender: async () => ({ canRender: false }) }),
+    ).rejects.toThrow(/encodable/i);
   });
 });
 

@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, test } from "bun:test";
 import type { BuildConfig } from "../engine/types";
 import { SAMPLE_STATS } from "../stats.test";
-import { clearBuild, hasBuild, loadBuild, saveBuild, type StoredBuild } from "./index";
+import { clearBuild, hasBuild, loadBuild, saveBuild, DB_NAME, DB_VERSION, STORE, type StoredBuild } from "./index";
 
 const CONFIG: BuildConfig = {
   year: 2026,
@@ -19,7 +19,7 @@ function sample(): StoredBuild {
     config: CONFIG,
     result: {
       stats: SAMPLE_STATS,
-      warnings: ["mock warning"],
+      warnings: [{ text: "mock warning" }],
       media: { "media/stickers/x.webp": new Blob(["fake-webp"], { type: "image/webp" }) },
     },
   };
@@ -41,7 +41,7 @@ describe("IndexedDB build store", () => {
     expect(loaded).not.toBeNull();
     expect(loaded!.savedAt).toBe(1700000000000);
     expect(loaded!.config).toEqual(CONFIG);
-    expect(loaded!.result.warnings).toEqual(["mock warning"]);
+    expect(loaded!.result.warnings).toEqual([{ text: "mock warning" }]);
     expect(loaded!.result.stats.year).toBe(2026);
     expect(loaded!.result.stats.steam?.spent).toBe(25);
 
@@ -58,9 +58,9 @@ describe("IndexedDB build store", () => {
   test("saving again overwrites the previous build", async () => {
     await saveBuild(sample());
     const next = sample();
-    next.result.warnings = ["second"];
+    next.result.warnings = [{ text: "second" }];
     await saveBuild(next);
-    expect((await loadBuild())?.result.warnings).toEqual(["second"]);
+    expect((await loadBuild())?.result.warnings).toEqual([{ text: "second" }]);
   });
 
   test("a save in flight when clearBuild runs must not resurrect deleted data", async () => {
@@ -94,21 +94,50 @@ describe("IndexedDB build store", () => {
     slowBlob.arrayBuffer = () => gate;
     const oldSave = saveBuild({
       ...sample(),
-      result: { ...sample().result, media: { "media/stickers/x.webp": slowBlob }, warnings: ["old"] },
+      result: { ...sample().result, media: { "media/stickers/x.webp": slowBlob }, warnings: [{ text: "old" }] },
     });
     await Promise.resolve();
     const newer = sample();
-    newer.result.warnings = ["newer"];
+    newer.result.warnings = [{ text: "newer" }];
     await saveBuild(newer);
-    expect((await loadBuild())?.result.warnings).toEqual(["newer"]);
+    expect((await loadBuild())?.result.warnings).toEqual([{ text: "newer" }]);
     release(new TextEncoder().encode("old-webp").buffer);
     await oldSave;
-    expect((await loadBuild())?.result.warnings).toEqual(["newer"]);
+    expect((await loadBuild())?.result.warnings).toEqual([{ text: "newer" }]);
   });
 
   test("a save started after a clear persists normally", async () => {
     await clearBuild();
     await saveBuild(sample());
     expect(await hasBuild()).toBe(true);
+  });
+
+  test("legacy records with plain-string warnings load and normalize to {text}", async () => {
+    // Simulate a build saved by the pre-structured-warnings live version:
+    // write the raw record directly, bypassing saveBuild.
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE, { keyPath: "key" });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      tx.objectStore(STORE).put({
+        key: "current",
+        savedAt: 1700000000000,
+        config: CONFIG,
+        warnings: ["legacy english warning"],
+        stats: SAMPLE_STATS,
+        media: [],
+      });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+    const loaded = await loadBuild();
+    expect(loaded?.result.warnings).toEqual([{ text: "legacy english warning" }]);
   });
 });

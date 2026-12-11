@@ -58,15 +58,15 @@ _ABSENT_PLATFORM_PREFIXES = (
 )
 
 _CANDIDATE_RE = {
-    "whatsapp": (
+    "whatsapp_candidates": (
         re.compile(r"^Add your display name to me\.whatsapp in config\.yaml; (\d+) candidate\(s\)"),
         "Pick your WhatsApp display name in “Who are you?” to separate your messages ({n} candidate(s) found).",
     ),
-    "instagram": (
+    "instagram_candidates": (
         re.compile(r"^Add your display name to me\.instagram in config\.yaml; (\d+) candidate\(s\)"),
         "Pick your Instagram display name in “Who are you?” to separate your messages ({n} candidate(s) found).",
     ),
-    "reddit": (
+    "reddit_candidate": (
         re.compile(r"^Add your username to me\.reddit in config\.yaml; most frequent:"),
         "Pick your Reddit username in “Who are you?” to separate your messages",
     ),
@@ -74,10 +74,12 @@ _CANDIDATE_RE = {
 
 _UNMATCHED_REWRITES = (
     (
+        "whatsapp_unmatched",
         "None of the names in me.whatsapp matched a sender in the chats",
         "Your WhatsApp name didn’t match any sender in the chats — check your pick in “Who are you?”.",
     ),
     (
+        "instagram_unmatched",
         "None of the names in me.instagram matched a sender in DMs",
         "Your Instagram name didn’t match any sender in your DMs — check your pick in “Who are you?”.",
     ),
@@ -86,42 +88,60 @@ _UNMATCHED_REWRITES = (
 _SECTION_NULL_RE = re.compile(r"^(.*): [a-z0-9_.]+(?: and [a-z0-9_.]+)? sections? null$")
 
 
-def _web_warnings(warnings: list[str]) -> list[str]:
-    """Map shared-build warnings to browser-facing text (CLI output unchanged).
+def _web_warnings(warnings: list[str]) -> list[dict]:
+    """Map shared-build warnings to structured browser-facing items.
 
-    CLI-only hints (``config.yaml``, ``me.*``, ``--show-candidates``) become
-    Who-step instructions that keep candidate counts but never names. Absent
-    platforms are omitted; remaining ``: <section> null`` suffixes are dropped.
+    CLI output is unchanged (the shared builders still emit the original
+    strings); this mapping exists only on the web path. Known warnings get
+    ``{"code", "params", "text"}`` — ``text`` is the English fallback the UI
+    shows when it has no translation for the code (or an older build's
+    unknown code) — while unknown warnings pass through as ``{"text"}``
+    only. CLI-only hints (``config.yaml``, ``me.*``, ``--show-candidates``)
+    become Who-step instructions that keep candidate counts but never names.
+    Absent platforms are omitted; remaining ``: <section> null`` suffixes
+    are dropped into the ``section_null`` param.
     """
-    out: list[str] = []
+    out: list[dict] = []
     for warning in warnings:
         if warning.startswith(_ABSENT_PLATFORM_PREFIXES):
             continue
-        rewritten = warning
-        matched = False
-        for pattern, template in _CANDIDATE_RE.values():
+        item: dict | None = None
+        for code, (pattern, template) in _CANDIDATE_RE.items():
             m = pattern.match(warning)
             if m:
-                rewritten = template.format(n=m.group(1)) if m.groups() else template
-                matched = True
+                params = {"n": int(m.group(1))} if m.groups() else {}
+                item = {
+                    "code": code,
+                    "params": params,
+                    "text": template.format(**params) if params else template,
+                }
                 break
-        if not matched:
-            for original, replacement in _UNMATCHED_REWRITES:
+        if item is None:
+            for code, original, replacement in _UNMATCHED_REWRITES:
                 if warning == original:
-                    rewritten = replacement
-                    matched = True
+                    item = {"code": code, "params": {}, "text": replacement}
                     break
-        if not matched and warning.startswith("ffmpeg/ffprobe not found"):
-            rewritten = "Voice note durations are not available in the browser builder."
-            matched = True
-        if not matched and warning == "No chat zip files found in data/whatsapp/chats":
-            rewritten = "No WhatsApp chat ZIPs were found."
-            matched = True
-        if not matched:
+        if item is None and warning.startswith("ffmpeg/ffprobe not found"):
+            item = {
+                "code": "voice_note_durations",
+                "params": {},
+                "text": "Voice note durations are not available in the browser builder.",
+            }
+        if item is None and warning == "No chat zip files found in data/whatsapp/chats":
+            item = {
+                "code": "no_whatsapp_zips",
+                "params": {},
+                "text": "No WhatsApp chat ZIPs were found.",
+            }
+        if item is None:
             m = _SECTION_NULL_RE.match(warning)
             if m:
-                rewritten = f"{m.group(1)}."
-        out.append(rewritten)
+                item = {
+                    "code": "section_null",
+                    "params": {"message": m.group(1)},
+                    "text": f"{m.group(1)}.",
+                }
+        out.append(item if item is not None else {"text": warning})
     return out
 
 

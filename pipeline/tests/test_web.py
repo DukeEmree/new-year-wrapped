@@ -153,19 +153,61 @@ def test_web_warnings_mapping_rewrites_cli_hints_and_omits_absent_platforms():
         "Sticker folder not found: WhatsApp Stickers",
     ]
     mapped = web._web_warnings(list(cli))
+    texts = [w["text"] for w in mapped]
     # Absent-platform warnings are omitted entirely.
-    assert not any("section null" in w or "sections null" in w for w in mapped)
-    assert not any(w.startswith("data/") for w in mapped)
-    # Candidate hints become Who-step instructions; candidate counts survive,
-    # and no CLI-only wording remains.
-    assert "Pick your WhatsApp display name in “Who are you?” to separate your messages (2 candidate(s) found)." in mapped
-    assert "Pick your Instagram display name in “Who are you?” to separate your messages (3 candidate(s) found)." in mapped
-    assert "Pick your Reddit username in “Who are you?” to separate your messages" in mapped
-    assert any("Who are you?" in w and "match" in w for w in mapped)
-    assert not any("config.yaml" in w or "--show-candidates" in w or "me.whatsapp" in w or "me.instagram" in w or "me.reddit" in w for w in mapped)
-    assert not any("ffmpeg/ffprobe not found" in w for w in mapped)
-    assert not any(w.startswith("Sticker folder not found") for w in mapped)
-    assert "Instagram: post_comments_*.json/html not found" in mapped
+    assert not any("section null" in t or "sections null" in t for t in texts)
+    assert not any(t.startswith("data/") for t in texts)
+    # Candidate hints become structured Who-step instructions; candidate
+    # counts survive in params, and no CLI-only wording remains in text.
+    assert {
+        "code": "whatsapp_candidates",
+        "params": {"n": 2},
+        "text": "Pick your WhatsApp display name in “Who are you?” to separate your messages (2 candidate(s) found).",
+    } in mapped
+    assert {
+        "code": "instagram_candidates",
+        "params": {"n": 3},
+        "text": "Pick your Instagram display name in “Who are you?” to separate your messages (3 candidate(s) found).",
+    } in mapped
+    assert {
+        "code": "reddit_candidate",
+        "params": {},
+        "text": "Pick your Reddit username in “Who are you?” to separate your messages",
+    } in mapped
+    assert {
+        "code": "whatsapp_unmatched",
+        "params": {},
+        "text": "Your WhatsApp name didn’t match any sender in the chats — check your pick in “Who are you?”.",
+    } in mapped
+    assert {
+        "code": "instagram_unmatched",
+        "params": {},
+        "text": "Your Instagram name didn’t match any sender in your DMs — check your pick in “Who are you?”.",
+    } in mapped
+    assert {
+        "code": "voice_note_durations",
+        "params": {},
+        "text": "Voice note durations are not available in the browser builder.",
+    } in mapped
+    assert {
+        "code": "no_whatsapp_zips",
+        "params": {},
+        "text": "No WhatsApp chat ZIPs were found.",
+    } in mapped
+    # Section-null keeps only the prefix, as a structured param.
+    assert {
+        "code": "section_null",
+        "params": {"message": "Steam: no purchases found in 2026"},
+        "text": "Steam: no purchases found in 2026.",
+    } in mapped
+    # "<name>.<field> null" (no "section" word) never matched the section-null
+    # rewrite, so it passes through unchanged as an unknown warning.
+    assert {"text": "Google Photos: no items found in 2026: google.photos null"} in mapped
+    assert not any("config.yaml" in t or "--show-candidates" in t or "me.whatsapp" in t or "me.instagram" in t or "me.reddit" in t for t in texts)
+    assert not any("ffmpeg/ffprobe not found" in t for t in texts)
+    assert not any(t.startswith("Sticker folder not found") for t in texts)
+    # Unknown warnings pass through with text only (no code/params).
+    assert {"text": "Instagram: post_comments_*.json/html not found"} in mapped
 
 
 def test_web_build_warnings_are_browser_facing_and_cli_unchanged(tmp_path):
@@ -174,11 +216,17 @@ def test_web_build_warnings_are_browser_facing_and_cli_unchanged(tmp_path):
     out = tmp_path / "out-web"
     web_result = json.loads(web.build(str(data), json.dumps(no_me), str(out)))
     for w in web_result["warnings"]:
-        assert "config.yaml" not in w, w
-        assert "--show-candidates" not in w, w
-        assert "section null" not in w and "sections null" not in w, w
-        assert "Alex Example" not in w and "Sam Sample" not in w and "alex_example" not in w, w
-    assert any("Who are you?" in w for w in web_result["warnings"])
+        # Structured items: known warnings carry code/params + English text.
+        assert isinstance(w, dict) and isinstance(w.get("text"), str), w
+        assert "config.yaml" not in w["text"], w
+        assert "--show-candidates" not in w["text"], w
+        assert "section null" not in w["text"] and "sections null" not in w["text"], w
+        assert "Alex Example" not in w["text"] and "Sam Sample" not in w["text"] and "alex_example" not in w["text"], w
+        if "code" in w:
+            assert w.get("params", {}) is not None, w
+            assert "Alex Example" not in json.dumps(w.get("params", {})), w
+    assert any("Who are you?" in w["text"] for w in web_result["warnings"])
+    assert any(w.get("code") == "whatsapp_candidates" for w in web_result["warnings"])
 
     # CLI output stays byte-identical: the shared builders still emit the
     # original config.yaml / --show-candidates wording.

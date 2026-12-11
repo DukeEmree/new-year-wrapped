@@ -3,7 +3,12 @@
  * with a click, and the card expands full-screen into the first slide.
  */
 import type { CSSProperties, FC } from "react";
-import { AbsoluteFill, Audio, Easing, Freeze, interpolate, Sequence, Series, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Easing, Freeze, interpolate, Sequence, Series, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+// @remotion/media's <Audio> (not remotion's Html5Audio) is the one
+// @remotion/web-renderer supports for in-browser renders; it renders
+// identically in the CLI renderer (same change as Film.tsx), so the
+// teaser sfx work in both the CLI teaser film and the browser export.
+import { Audio } from "@remotion/media";
 import type { Stats } from "../stats";
 import { Sheet } from "../slides/kit";
 import { playableSlides, SLIDES } from "../slides/registry";

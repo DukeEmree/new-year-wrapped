@@ -45,7 +45,7 @@ function errText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-type Busy = { kind: "single" } | { kind: "all"; done: number; total: number };
+type Busy = { kind: "single" } | { kind: "all"; done: number; total: number } | { kind: "slideVideo"; progress: number };
 
 /**
  * Small toolbar outside the Remotion composition (safe shell, motion allowed).
@@ -106,6 +106,35 @@ export function PlayerToolbar({
     }
   };
 
+  // Per-slide MP4: the CLI export.mjs equivalent (silent, full slide
+  // duration, 1080x1920). The video module (web-renderer + encoders) is
+  // dynamic-imported here on click so it stays out of the entry chunk —
+  // the same lazy boundary the video dialog uses.
+  const runSlideVideo = async () => {
+    if (!currentSlide || busy) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setPngError(null);
+    setBusy({ kind: "slideVideo", progress: 0 });
+    try {
+      const { renderSlideVideo, slideVideoFilename } = await import("../player/video");
+      const { blob, pick } = await renderSlideVideo({
+        stats,
+        world: theme,
+        slide: currentSlide,
+        signal: controller.signal,
+        onProgress: (p) => setBusy({ kind: "slideVideo", progress: Math.min(1, Math.max(0, p)) }),
+      });
+      if (controller.signal.aborted) return;
+      saveBlob(blob, slideVideoFilename(theme, effectiveIndex + 1, currentSlide.id, pick.extension));
+    } catch (err) {
+      if (!controller.signal.aborted) setPngError(fill(t.mp4Error, { slide: currentSlide.id, error: errText(err) }));
+    } finally {
+      setBusy(null);
+      abortRef.current = null;
+    }
+  };
+
   const runAll = async () => {
     if (!themeSlides.length || busy) return;
     const controller = new AbortController();
@@ -131,7 +160,13 @@ export function PlayerToolbar({
     }
   };
 
-  const statusText = busy ? (busy.kind === "single" ? t.pngRendering : fill(t.pngAllProgress, { done: busy.done, total: busy.total })) : null;
+  const statusText = busy
+    ? busy.kind === "single"
+      ? t.pngRendering
+      : busy.kind === "slideVideo"
+        ? fill(t.mp4Rendering, { pct: Math.round(busy.progress * 100) })
+        : fill(t.pngAllProgress, { done: busy.done, total: busy.total })
+    : null;
 
   return (
     <>
@@ -174,6 +209,9 @@ export function PlayerToolbar({
         )}
         <button type="button" onClick={runSingle} disabled={!currentSlide || busy !== null} className={btn}>
           {t.downloadPng}
+        </button>
+        <button type="button" onClick={runSlideVideo} disabled={!currentSlide || busy !== null} className={btn}>
+          {t.downloadMp4}
         </button>
         <button type="button" onClick={runAll} disabled={!themeSlides.length || busy !== null} className={btn}>
           {t.downloadAllPng}

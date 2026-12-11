@@ -5,7 +5,8 @@
  * they are never logged. Media blobs are stored as bytes+type so the round
  * trip is identical in browsers and in fake-indexeddb tests.
  */
-import type { BuildConfig, BuildResult } from "../engine/types";
+import type { BuildConfig, BuildResult, BuildWarning } from "../engine/types";
+import { normalizeBuildWarnings } from "../engine/warnings";
 
 export type StoredBuild = {
   result: BuildResult;
@@ -23,7 +24,8 @@ type StoredRecord = {
   key: string;
   savedAt: number;
   config: BuildConfig;
-  warnings: string[];
+  /** BuildWarning[]; legacy records hold plain strings (normalized on load). */
+  warnings: BuildWarning[] | string[];
   stats: BuildResult["stats"];
   media: StoredMedia[];
 };
@@ -99,7 +101,7 @@ export async function saveBuild(build: StoredBuild): Promise<void> {
     key: KEY,
     savedAt: build.savedAt,
     config: build.config,
-    warnings: build.result.warnings,
+    warnings: normalizeBuildWarnings(build.result.warnings),
     stats: build.result.stats,
     media,
   };
@@ -123,7 +125,7 @@ export async function loadBuild(): Promise<StoredBuild | null> {
   return {
     savedAt: record.savedAt,
     config: record.config,
-    result: { stats: record.stats, warnings: record.warnings, media },
+    result: { stats: record.stats, warnings: normalizeBuildWarnings(record.warnings), media },
   };
 }
 

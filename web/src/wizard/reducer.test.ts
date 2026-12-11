@@ -172,13 +172,13 @@ describe("wizard reducer", () => {
   });
 
   test("changing an answer after a completed build resets the build state", () => {
-    let s = at(5, { buildState: "done", warnings: ["old warning"], buildProgress: { stage: "done", fraction: 1 } });
+    let s = at(5, { buildState: "done", warnings: [{ text: "old warning" }], buildProgress: { stage: "done", fraction: 1 } });
     s = wizardReducer(s, { type: "SET_YEAR", year: 2024 });
     expect(s.buildState).toBe("idle");
     expect(s.warnings).toEqual([]);
     expect(s.buildProgress).toBeNull();
 
-    const done = at(5, { buildState: "done", warnings: ["old warning"] });
+    const done = at(5, { buildState: "done", warnings: [{ text: "old warning" }] });
     for (const action of [
       { type: "SET_TIMEZONE", timezone: "UTC" },
       { type: "SET_LANGUAGE", language: "tr" },
@@ -193,7 +193,7 @@ describe("wizard reducer", () => {
   test("steam textarea edits alone do not enter the build; only SET_FILES (resetting) does", () => {
     // FilesStep turns pasted text into a File via onFiles -> SET_FILES, which
     // calls buildReset. The raw textarea text alone never reaches the engine.
-    const done = at(5, { buildState: "done", warnings: ["old"], steamText: "" });
+    const done = at(5, { buildState: "done", warnings: [{ text: "old" }], steamText: "" });
     const edited = wizardReducer(done, { type: "SET_STEAM_TEXT", text: "pasted purchases" });
     expect(edited.steamText).toBe("pasted purchases");
     expect(edited.buildState).toBe("done");

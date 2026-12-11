@@ -71,6 +71,7 @@ export function VideoExportDialog({
 }) {
   const { t } = useI18n();
   const [profile, setProfile] = useState<VideoProfileId>("normal");
+  const [teaser, setTeaser] = useState(false);
   const [draft, setDraft] = useState(true);
   const [musicMode, setMusicMode] = useState<MusicMode>("default");
   const [defaultTrack, setDefaultTrack] = useState<DefaultTrack | null>(null);
@@ -99,6 +100,8 @@ export function VideoExportDialog({
   const objectUrlsRef = useRef<string[]>([]);
 
   const hasAudioIntent = musicMode !== "none";
+  // The teaser intro's sfx need an audio track even with no film music.
+  const needsAudioTrack = hasAudioIntent || teaser;
   const mobile = looksMobile();
   const effectiveSupport: Support = mobile ? { status: "unsupported", mobile: true } : support;
 
@@ -119,7 +122,7 @@ export function VideoExportDialog({
     const token = ++supportTokenRef.current;
     /* oxlint-disable-next-line react/set-state-in-effect -- codec probing is an external async system; resetting to checking when quality/audio changes is intentional */
     setSupport({ status: "checking" });
-    detectVideoOutput({ hasAudio: hasAudioIntent, draft })
+    detectVideoOutput({ hasAudio: needsAudioTrack, draft })
       .then((pick) => {
         if (supportTokenRef.current !== token) return;
         setSupport(pick ? { status: "ready", pick } : { status: "unsupported", mobile: false });
@@ -127,7 +130,7 @@ export function VideoExportDialog({
       .catch(() => {
         if (supportTokenRef.current === token) setSupport({ status: "unsupported", mobile: false });
       });
-  }, [draft, hasAudioIntent, mobile]);
+  }, [draft, needsAudioTrack, mobile]);
 
   // While rendering: warn on unload and tick the elapsed clock for the ETA.
   const rendering = phase === "rendering";
@@ -164,8 +167,8 @@ export function VideoExportDialog({
           ? customBpm
           : (decoded?.bpm ?? SILENT_FILM_BPM);
 
-  const planNormal = useMemo(() => computeFilmPlan(stats, world, "normal", effectiveBpm), [stats, world, effectiveBpm]);
-  const planFast = useMemo(() => computeFilmPlan(stats, world, "fast", effectiveBpm), [stats, world, effectiveBpm]);
+  const planNormal = useMemo(() => computeFilmPlan(stats, world, "normal", effectiveBpm, teaser), [stats, world, effectiveBpm, teaser]);
+  const planFast = useMemo(() => computeFilmPlan(stats, world, "fast", effectiveBpm, teaser), [stats, world, effectiveBpm, teaser]);
   const plan = profile === "fast" ? planFast : planNormal;
 
   const stopPreview = () => {
@@ -272,7 +275,7 @@ export function VideoExportDialog({
         bpm = customBpm;
         // Trim client-side (prep_music.py equivalent): cut from the first beat
         // and only keep as much as the film needs (+2 s tail).
-        const trimmed = encodeTrimmedWav(decoded.buffer, firstBeat, computeFilmPlan(stats, world, profile, bpm).durationSec + 2);
+        const trimmed = encodeTrimmedWav(decoded.buffer, firstBeat, computeFilmPlan(stats, world, profile, bpm, teaser).durationSec + 2);
         musicSrc = URL.createObjectURL(trimmed);
         urls.push(musicSrc);
       } else if (musicMode === "default") {
@@ -299,6 +302,7 @@ export function VideoExportDialog({
         stats,
         world,
         profile,
+        teaser,
         draft,
         bpm,
         hasAudio,
@@ -310,7 +314,7 @@ export function VideoExportDialog({
       });
       // Name the file after the container actually rendered (renderFilmVideo
       // may have re-derived the pick for audio), not the probed one.
-      const filename = filmFilename(world, profile, draft, pick.extension);
+      const filename = filmFilename(world, profile, draft, pick.extension, teaser);
       setResult({ blob, filename });
       saveBlob(blob, filename);
       setPhase("done");
@@ -375,6 +379,13 @@ export function VideoExportDialog({
           </div>
           <p className="mt-1 text-xs text-ink/60">{fill(t.videoDuration, { time: formatDuration(plan.durationSec) })}</p>
         </fieldset>
+
+        <div className="mt-4">
+          <label className={radioLabel}>
+            <input type="checkbox" checked={teaser} disabled={rendering} onChange={(e) => setTeaser(e.target.checked)} />
+            {t.videoTeaserIntro}
+          </label>
+        </div>
 
         <fieldset className="mt-4" disabled={rendering}>
           <legend className={fieldLabel}>{t.videoQuality}</legend>

@@ -1,4 +1,5 @@
 import type { Progress } from "../engine/types";
+import { renderBuildWarning } from "../engine/warnings";
 import { useI18n } from "../i18n/index";
 import type { Dictionary } from "../i18n/en";
 import type { WizardState } from "./reducer";
@@ -77,7 +78,7 @@ export function BuildStep({ state, onBuild }: { state: WizardState; onBuild: () 
               </summary>
               <ul className="mt-2 list-disc pl-5 text-sm leading-relaxed text-paper-dim">
                 {state.warnings.map((w, i) => (
-                  <li key={i}>{w}</li>
+                  <li key={i}>{renderBuildWarning(w, t)}</li>
                 ))}
               </ul>
             </details>

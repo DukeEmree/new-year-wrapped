@@ -8,6 +8,7 @@
 
 import type { WorkerRequest, WorkerResponse } from "./protocol";
 import type { BuildConfig, BuildResult, Candidates, Engine, Progress, ScanResult } from "./types";
+import { normalizeBuildWarnings } from "./warnings";
 
 type Pending<T> = {
   resolve: (value: T) => void;
@@ -145,7 +146,7 @@ class BrowserEngine implements Engine {
     }
     return {
       stats: res.stats as BuildResult["stats"],
-      warnings: res.warnings,
+      warnings: normalizeBuildWarnings(res.warnings),
       media,
     };
   }

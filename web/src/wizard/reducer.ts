@@ -2,7 +2,8 @@
  * Wizard state machine: pure reducer (unit-tested) + step validation.
  * Back/forward navigation only moves `step`; every answer is kept.
  */
-import type { BuildConfig, Candidates, Progress, ScanResult } from "../engine/types";
+import type { BuildConfig, BuildWarning, Candidates, Progress, ScanResult } from "../engine/types";
+import { normalizeBuildWarnings } from "../engine/warnings";
 
 export const STEP_IDS = ["files", "year", "language", "who", "privacy", "build"] as const;
 export type StepId = (typeof STEP_IDS)[number];
@@ -30,7 +31,7 @@ export type WizardState = {
   runtimeError: boolean;
   buildState: BuildState;
   buildProgress: Progress | null;
-  warnings: string[];
+  warnings: BuildWarning[];
   buildError: string | null;
   /** True after a build finished for answers the user changed mid-build (result not shown as done). */
   buildStale: boolean;
@@ -123,7 +124,7 @@ export type WizardAction =
   | { type: "RUNTIME_READY" }
   | { type: "RUNTIME_ERROR" }
   | { type: "BUILD_PROGRESS"; progress: Progress }
-  | { type: "BUILD_DONE"; warnings: string[] }
+  | { type: "BUILD_DONE"; warnings: BuildWarning[] }
   | { type: "BUILD_ERROR"; message: string }
   | { type: "BUILD_STALE" }
   | { type: "BUILD_RESET" };
@@ -246,7 +247,7 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
     case "BUILD_PROGRESS":
       return { ...state, buildState: "building", buildError: null, buildProgress: action.progress };
     case "BUILD_DONE":
-      return { ...state, buildState: "done", buildStale: false, warnings: action.warnings, buildProgress: { stage: "done", fraction: 1 } };
+      return { ...state, buildState: "done", buildStale: false, warnings: normalizeBuildWarnings(action.warnings), buildProgress: { stage: "done", fraction: 1 } };
     case "BUILD_ERROR":
       return { ...state, buildState: "error", buildError: action.message };
     case "BUILD_STALE":

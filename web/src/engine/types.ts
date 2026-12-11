@@ -44,11 +44,24 @@ export type Progress = {
   fraction: number;
 };
 
+/**
+ * One build warning, structured so the UI can localize known warnings
+ * (code + params rendered from the site dictionaries) and fall back to
+ * `text` (the English wording from pipeline/wrapped/web.py) for unknown
+ * ones. Legacy warnings stored as plain strings normalize to `{ text }`.
+ */
+export type BuildWarning = {
+  /** Known-warning code (see engine/warnings.ts), absent for unknown warnings. */
+  code?: string;
+  params?: Record<string, string | number>;
+  text: string;
+};
+
 export type BuildResult = {
   stats: Stats;
   /** Keyed by the path used in stats.json, e.g. "media/stickers/abc.webp". */
   media: Record<string, Blob>;
-  warnings: string[];
+  warnings: BuildWarning[];
 };
 
 export interface Engine {

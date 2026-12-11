@@ -9,6 +9,7 @@ import {
   audioFilesInDistMusic,
   completeWizardToPlay,
   expectedFastFilmDurationSec,
+  expectedTeaserFastFilmDurationSec,
   expectPngDimensions,
   FIXTURE_YEAR,
   fixtures,
@@ -393,6 +394,59 @@ test.describe("video export (demo)", () => {
     expect(media.height).toBe(960);
     expect(media.durationSec).not.toBeNull();
     expect(Math.abs((media.durationSec as number) - expectedSec)).toBeLessThanOrEqual(0.2);
+
+    await guards.assertClean();
+  });
+
+  test("draft fast teaser film with no music: teaser duration, sfx audio track, plays", async ({ page }) => {
+    test.setTimeout(1_500_000);
+    const guards = attachGuards(page);
+    await page.goto("/#/demo");
+    await page.getByRole("button", { name: "Start" }).waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Start" }).click();
+    await page.getByRole("button", { name: "Export video", exact: true }).click();
+    await expect(page.getByText("Export your film")).toBeVisible({ timeout: 60_000 });
+    await page.getByRole("radio", { name: /Fast cut/ }).click();
+    await page.getByRole("radio", { name: /No music/ }).click();
+    await page.getByLabel(/Start with teaser intro/).check();
+    await expect(page.getByRole("button", { name: "Start rendering" })).toBeEnabled({ timeout: 180_000 });
+
+    const expectedSec = await expectedTeaserFastFilmDurationSec("notifications");
+    const started = Date.now();
+    const downloadPromise = page.waitForEvent("download", { timeout: 1_200_000 });
+    await page.getByRole("button", { name: "Start rendering" }).click();
+    const download = await downloadPromise;
+    console.log(`[video-e2e] draft fast teaser + no music rendered in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+    expect(download.suggestedFilename()).toMatch(/^wrapped-notifications-film-teaser-fast-draft\.(mp4|webm)$/);
+    const downloadPath = await download.path();
+    expect(downloadPath).toBeTruthy();
+    const buf = readFileSync(downloadPath as string);
+    expect(buf.length).toBeGreaterThan(100_000);
+    const media = parseMediaFile(buf);
+    console.log(`[video-e2e] teaser container=${media.container} duration=${media.durationSec?.toFixed(2)}s expected=${expectedSec.toFixed(2)}s ${media.width}x${media.height} audio=${media.hasAudio}`);
+    expect(media.hasVideo).toBe(true);
+    // No film music, but the teaser chime/click sfx need an audio track.
+    expect(media.hasAudio).toBe(true);
+    expect(media.width).toBe(540);
+    expect(media.height).toBe(960);
+    expect(media.durationSec).not.toBeNull();
+    expect(Math.abs((media.durationSec as number) - expectedSec)).toBeLessThanOrEqual(0.2);
+
+    // The file plays: load it into a <video> and confirm metadata + playback start.
+    const url = `data:${media.container === "mp4" ? "video/mp4" : "video/webm"};base64,${buf.toString("base64")}`;
+    const played = await page.evaluate(async (src) => {
+      const video = document.createElement("video");
+      video.src = src;
+      await new Promise<void>((resolve, reject) => {
+        video.onloadedmetadata = () => resolve();
+        video.onerror = () => reject(new Error("video load failed"));
+      });
+      const duration = video.duration;
+      await video.play().catch(() => undefined);
+      return { duration, videoWidth: video.videoWidth, paused: video.paused };
+    }, url);
+    expect(played.videoWidth).toBe(540);
+    expect(Math.abs(played.duration - expectedSec)).toBeLessThanOrEqual(0.5);
 
     await guards.assertClean();
   });

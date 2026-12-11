@@ -13,8 +13,9 @@
  * through the candidate list to whatever this browser can actually encode.
  */
 import { Film } from "../film/Film";
-import { BPM, PROFILES, filmDuration, withBpm, type Profile } from "../film/config";
-import { FPS, HEIGHT, WIDTH, playableSlides } from "../slides/registry";
+import { TeaserFilm } from "../film/Teaser";
+import { BPM, PROFILES, TEASER, filmDuration, withBpm, type Profile } from "../film/config";
+import { FPS, HEIGHT, WIDTH, playableSlides, type SlideDef } from "../slides/registry";
 import type { Stats } from "../stats";
 import type { World } from "../slides/world";
 
@@ -116,12 +117,17 @@ export function looksMobile(env?: { userAgent?: string; coarsePointer?: boolean;
   return coarse && Math.min(width, height) < 900 && Math.max(width, height) <= 1400;
 }
 
-/** `wrapped-<theme>-film[-fast][-draft].<ext>` per the export spec. */
-export function filmFilename(theme: World, profile: VideoProfileId, draft: boolean, extension: string): string {
-  return `wrapped-${theme}-film${profile === "fast" ? "-fast" : ""}${draft ? "-draft" : ""}.${extension}`;
+/** `wrapped-<theme>-film[-teaser][-fast][-draft].<ext>` per the export spec. */
+export function filmFilename(theme: World, profile: VideoProfileId, draft: boolean, extension: string, teaser = false): string {
+  return `wrapped-${theme}-film${teaser ? "-teaser" : ""}${profile === "fast" ? "-fast" : ""}${draft ? "-draft" : ""}.${extension}`;
 }
 
-export type FilmPlan = { ids: string[]; durationInFrames: number; durationSec: number; profile: Profile };
+/** `wrapped-<theme>-<nn>-<slide-id>.<ext>` (same shape as the PNG filename). */
+export function slideVideoFilename(theme: World, indexOneBased: number, slideId: string, extension: string): string {
+  return `wrapped-${theme}-${String(indexOneBased).padStart(2, "0")}-${slideId}.${extension}`;
+}
+
+export type FilmPlan = { ids: string[]; durationInFrames: number; durationSec: number; profile: Profile; teaser?: boolean };
 
 /** A user-supplied film tempo/first-beat pair is usable only inside these bounds. */
 export function isValidFilmTiming(bpm: number, firstBeatSec: number): boolean {
@@ -133,12 +139,18 @@ export function musicTrimFramesForFirstBeat(firstBeatSec: number): number {
   return Math.round(firstBeatSec * FPS);
 }
 
-/** Slide ids + beat-synced duration for a film at a runtime BPM (mirrors Root.tsx). */
-export function computeFilmPlan(stats: Stats, world: World, profileId: VideoProfileId, bpm: number): FilmPlan {
+/**
+ * Slide ids + beat-synced duration for a film at a runtime BPM (mirrors Root.tsx).
+ * With `teaser`, the duration is exactly the CLI teaser film's:
+ * `TEASER.frames + filmDuration(ids, profile, true, false)` (teaserFilmMetadata) —
+ * the Film part runs with `intro={false}`, and its music offset is handled
+ * inside Film (TEASER_SONG_BEAT), identically to the CLI.
+ */
+export function computeFilmPlan(stats: Stats, world: World, profileId: VideoProfileId, bpm: number, teaser = false): FilmPlan {
   const ids = playableSlides(stats).filter((s) => s.shows(world)).map((s) => s.id);
   const profile = withBpm(PROFILES[profileId], bpm);
-  const durationInFrames = Math.max(1, filmDuration(ids, profile));
-  return { ids, durationInFrames, durationSec: durationInFrames / FPS, profile };
+  const durationInFrames = Math.max(1, teaser ? TEASER.frames + filmDuration(ids, profile, true, false) : filmDuration(ids, profile));
+  return { ids, durationInFrames, durationSec: durationInFrames / FPS, profile, ...(teaser ? { teaser: true } : {}) };
 }
 
 export type DefaultTrack = {
@@ -195,6 +207,20 @@ export type RenderFilmArgs = {
 export type RenderFilmResult = { getBlob(): Promise<Blob> };
 export type RenderFilmFn = (args: RenderFilmArgs) => Promise<RenderFilmResult>;
 
+/** Same renderMediaOnWeb shape for a single slide composition (see png.ts props). */
+export type RenderSlideVideoArgs = {
+  composition: { component: SlideDef["Component"]; id: string; width: number; height: number; fps: number; durationInFrames: number };
+  inputProps: Record<string, unknown>;
+  scale: number;
+  container: OutputPick["container"];
+  videoCodec: OutputPick["videoCodec"];
+  audioCodec: OutputPick["audioCodec"];
+  signal?: AbortSignal;
+  onProgress?: (p: { progress: number }) => void;
+};
+
+export type RenderSlideVideoFn = (args: RenderSlideVideoArgs) => Promise<RenderFilmResult>;
+
 /**
  * Note: renderMediaOnWeb (4.0.548) fires a fire-and-forget licensing usage
  * ping to https://www.remotion.pro after a render (event name + site origin,
@@ -202,7 +228,7 @@ export type RenderFilmFn = (args: RenderFilmArgs) => Promise<RenderFilmResult>;
  * fails. This site's CSP (`connect-src 'self' blob:`) refuses it, so no
  * request ever leaves the origin; the library then logs one console error.
  */
-async function defaultRenderer(args: RenderFilmArgs): Promise<RenderFilmResult> {
+async function defaultRenderer(args: RenderFilmArgs | RenderSlideVideoArgs): Promise<RenderFilmResult> {
   const { renderMediaOnWeb } = await import("@remotion/web-renderer");
   const result = await renderMediaOnWeb({
     composition: args.composition,
@@ -225,6 +251,9 @@ async function defaultRenderer(args: RenderFilmArgs): Promise<RenderFilmResult> 
  * Render the beat-synced film (normal or fast) for the current theme.
  * `musicSrc` is a blob:/absolute URL (default track or the user's trimmed
  * song) or undefined for the CLI default file; `hasAudio: false` renders silent.
+ * With `teaser: true` the TeaserFilm composition renders instead (same
+ * music/BPM/profile/draft options); its sfx always need an audio track,
+ * even when `hasAudio` (the film music) is false.
  */
 export async function renderFilmVideo(opts: {
   stats: Stats;
@@ -233,6 +262,7 @@ export async function renderFilmVideo(opts: {
   draft: boolean;
   bpm: number;
   hasAudio: boolean;
+  teaser?: boolean;
   musicSrc?: string;
   /** Frames trimmed from the music source start (a track whose first beat is not at 0). */
   musicTrimFrames?: number;
@@ -242,14 +272,17 @@ export async function renderFilmVideo(opts: {
   renderer?: RenderFilmFn;
   canRender?: CanRenderFn;
 }): Promise<{ blob: Blob; pick: OutputPick }> {
-  const plan = computeFilmPlan(opts.stats, opts.world, opts.profile, opts.bpm);
+  const teaser = opts.teaser ?? false;
+  const plan = computeFilmPlan(opts.stats, opts.world, opts.profile, opts.bpm, teaser);
   const renderer = opts.renderer ?? defaultRenderer;
-  // A pick probed for a silent film has no audio codec; rendering it with
-  // music would silently produce a mute file (muted derives from the null
-  // codec) while inputProps.music reports true. Re-derive the pick for
-  // audio up front, and fail loudly if no audio output is encodable.
+  // The output needs an audio track when the film has music OR when the
+  // teaser sfx play. A pick probed for a silent film has no audio codec;
+  // rendering it with audio would silently produce a mute file (muted
+  // derives from the null codec). Re-derive the pick for audio up front,
+  // and fail loudly if no audio output is encodable.
+  const needsAudioTrack = opts.hasAudio || teaser;
   let pick = opts.pick;
-  if (opts.hasAudio && pick.audioCodec === null) {
+  if (needsAudioTrack && pick.audioCodec === null) {
     const derived = await detectVideoOutput({ hasAudio: true, draft: opts.draft, canRender: opts.canRender });
     if (!derived || derived.audioCodec === null) {
       throw new Error("No encodable audio output for film export (audio codec unavailable)");
@@ -258,8 +291,8 @@ export async function renderFilmVideo(opts: {
   }
   const result = await renderer({
     composition: {
-      component: Film,
-      id: `${opts.world}-film${opts.profile === "fast" ? "-fast" : ""}`,
+      component: teaser ? TeaserFilm : Film,
+      id: `${opts.world}-film${teaser ? "-teaser" : ""}${opts.profile === "fast" ? "-fast" : ""}`,
       width: WIDTH,
       height: HEIGHT,
       fps: FPS,
@@ -279,12 +312,67 @@ export async function renderFilmVideo(opts: {
     scale: opts.draft ? 0.5 : 1,
     container: pick.container,
     videoCodec: pick.videoCodec,
-    audioCodec: opts.hasAudio ? pick.audioCodec : null,
+    audioCodec: needsAudioTrack ? pick.audioCodec : null,
     signal: opts.signal,
     onProgress: (p) => opts.onProgress?.(p.progress),
   });
   // Return the effective pick: the audio re-derive above may have switched
   // container, and the caller must name the file after what was rendered.
+  return { blob: await result.getBlob(), pick };
+}
+
+/**
+ * Render one slide as a silent video at full 1080x1920 (the browser
+ * equivalent of scripts/export.mjs's per-slide MP4: same slide
+ * composition/props as the PNG path, full slide duration). The codec
+ * pick is probed silently unless the caller passes one; the returned
+ * pick names the file (`.mp4`, or `.webm` when only WebM encodes).
+ */
+export async function renderSlideVideo(opts: {
+  stats: Stats;
+  world: World;
+  slide: SlideDef;
+  pick?: OutputPick;
+  signal?: AbortSignal;
+  onProgress?: (progress: number) => void;
+  renderer?: RenderSlideVideoFn;
+  canRender?: CanRenderFn;
+}): Promise<{ blob: Blob; pick: OutputPick }> {
+  let pick = opts.pick;
+  if (!pick) {
+    const detected = await detectVideoOutput({ hasAudio: false, draft: false, canRender: opts.canRender });
+    if (!detected) throw new Error("No encodable video output for slide MP4 export");
+    pick = detected;
+  }
+  const renderer = opts.renderer ?? defaultRenderer;
+  if (!opts.renderer) {
+    // Same best-effort font wait as the PNG path: slides must not fall
+    // back to a system font in the render.
+    try {
+      const { fontsReady } = await import("../fonts");
+      await fontsReady;
+    } catch {
+      // best-effort only
+    }
+  }
+  const result = await renderer({
+    composition: {
+      component: opts.slide.Component,
+      id: opts.slide.id,
+      width: WIDTH,
+      height: HEIGHT,
+      fps: FPS,
+      durationInFrames: opts.slide.durationInFrames,
+    },
+    inputProps: { stats: opts.stats, world: opts.world },
+    scale: 1,
+    container: pick.container,
+    videoCodec: pick.videoCodec,
+    // Silent: never carry an audio codec, whatever pick was probed with.
+    audioCodec: null,
+    signal: opts.signal,
+    onProgress: (p) => opts.onProgress?.(p.progress),
+  } as RenderSlideVideoArgs);
   return { blob: await result.getBlob(), pick };
 }
 

@@ -219,6 +219,34 @@ export async function expectedFastFilmDurationSec(world = "notifications"): Prom
   return mod.expectedFastDurationSec(stats, world);
 }
 
+/**
+ * Expected duration (seconds) of the teaser fast film for the demo stats:
+ * `TEASER.frames + filmDuration(ids, FAST, true, false)` — exactly the
+ * teaserFilmMetadata formula in web/remotion/Root.tsx.
+ */
+export async function expectedTeaserFastFilmDurationSec(world = "notifications"): Promise<number> {
+  const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const stats = JSON.parse(readFileSync(path.join(webDir, "public", "stats.json"), "utf8")) as Record<string, unknown>;
+  const outDir = mkdtempSync(path.join(tmpdir(), "wrapped-e2e-teaserplan-"));
+  const entry = path.join(outDir, "entry.ts");
+  const out = path.join(outDir, "plan.mjs");
+  writeFileSync(
+    entry,
+    [
+      `import { playableSlides } from ${JSON.stringify(path.join(webDir, "src", "slides", "registry.ts"))};`,
+      `import { filmDuration, FAST, TEASER } from ${JSON.stringify(path.join(webDir, "src", "film", "config.ts"))};`,
+      `export function expectedTeaserFastDurationSec(stats, world) {`,
+      `  const ids = playableSlides(stats).filter((s) => s.shows(world)).map((s) => s.id);`,
+      `  return (TEASER.frames + filmDuration(ids, FAST, true, false)) / 30;`,
+      `}`,
+      "",
+    ].join("\n"),
+  );
+  execFileSync("bun", ["build", entry, "--target=node", "--format=esm", `--outfile=${out}`], { stdio: "pipe" });
+  const mod = (await import(out)) as { expectedTeaserFastDurationSec: (s: unknown, w: string) => number };
+  return mod.expectedTeaserFastDurationSec(stats, world);
+}
+
 export type ParsedMedia = {
   container: "mp4" | "webm";
   durationSec: number | null;
